@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>When Agents Build Their Own Profilers — Recursive Self-Improvement for LLM Training Optimization</title>
+  <meta name="description" content="89 agent trajectories, 36 optimization iterations, and a 2.15x steady-state training throughput speedup on 256K-context Qwen4-35B-A3B via systems-level Recursive Self-Improvement.">
+  <meta property="og:title" content="When Agents Build Their Own Profilers">
+  <meta property="og:description" content="Recursive Self-Improvement for LLM Training Optimization — 89 agent trajectories, 36 iterations, 2.15× speedup.">
+  <meta property="og:image" content="https://bo-ke.github.io/when-agents-build-their-own-profilers/assets/en/fig1_capability_evolution.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError:false});"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #64748b;
+      --accent: #5b9400;
+      --accent-bright: #76b900;
+      --accent-soft: #f2f9e6;
+      --code-bg: #f1f5f9;
+      --max-w: 820px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 16.5px;
+      line-height: 1.76;
+      -webkit-font-smoothing: antialiased;
+    }
+    #progress-bar {
+      position: fixed; top: 0; left: 0; height: 3px; width: 0%;
+      background: linear-gradient(90deg, #0e9aa7, var(--accent-bright));
+      z-index: 1000; transition: width 0.08s linear;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: var(--max-w); margin: 0 auto; padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand {
+      font-weight: 700; font-size: 14px; color: var(--text); text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+    .brand span { color: var(--accent); }
+    .lang-switch {
+      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 999px; padding: 3px; gap: 2px;
+    }
+    .lang-btn {
+      border: none; background: transparent; cursor: pointer;
+      padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      color: var(--muted); transition: all 0.15s ease;
+    }
+    .lang-btn.active {
+      background: var(--text); color: #ffffff;
+    }
+    .container {
+      max-width: var(--max-w); margin: 0 auto; padding: 48px 24px 96px;
+    }
+    .hero {
+      margin-bottom: 36px; padding-bottom: 28px; border-bottom: 1px solid var(--border);
+    }
+    .eyebrow {
+      display: inline-block; font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em;
+      text-transform: uppercase; color: var(--accent); background: var(--accent-soft);
+      padding: 4px 10px; border-radius: 6px; margin-bottom: 16px;
+    }
+    .hero h1 {
+      font-family: 'Newsreader', 'Inter', "PingFang SC", serif;
+      font-size: clamp(32px, 5vw, 44px); font-weight: 600; line-height: 1.16;
+      letter-spacing: -0.02em; margin: 0 0 10px; color: var(--text);
+    }
+    .hero .subtitle {
+      font-size: clamp(18px, 2.6vw, 22px); font-weight: 500; color: var(--text-secondary);
+      margin: 0 0 18px; line-height: 1.4;
+    }
+    .meta-line {
+      font-size: 14px; color: var(--muted); margin-bottom: 20px;
+    }
+    .repo-pills {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px;
+    }
+    .repo-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 13px; border-radius: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); text-decoration: none; font-size: 13.5px; font-weight: 500;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .repo-pill:hover {
+      border-color: var(--accent-bright); background: var(--accent-soft); transform: translateY(-1px);
+    }
+    .repo-pill .tag {
+      font-size: 11.5px; color: var(--accent); font-weight: 600;
+    }
+    article h2 {
+      font-size: 24px; font-weight: 700; letter-spacing: -0.015em;
+      margin: 48px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    article h3 {
+      font-size: 18.5px; font-weight: 700; margin: 30px 0 12px; color: var(--text);
+    }
+    article p { margin: 0 0 16px; color: #1e293b; }
+    article a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    article blockquote {
+      margin: 22px 0; padding: 14px 20px;
+      background: var(--accent-soft); border-left: 4px solid var(--accent-bright);
+      border-radius: 0 8px 8px 0;
+    }
+    article blockquote p { margin: 0; color: #1e293b; font-size: 16px; }
+    article ul, article ol { margin: 0 0 18px; padding-left: 24px; }
+    article li { margin-bottom: 8px; color: #1e293b; }
+    article code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.87em; background: var(--code-bg); padding: 2px 5px; border-radius: 4px;
+      color: #0f172a;
+    }
+    pre.code-block {
+      background: #0f172a; color: #e2e8f0; padding: 16px 18px; border-radius: 10px;
+      overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 20px 0;
+    }
+    pre.code-block code { background: none; color: inherit; padding: 0; font-size: inherit; }
+    .math-block {
+      margin: 20px 0; overflow-x: auto; text-align: center; padding: 6px 0;
+    }
+    .table-wrap {
+      margin: 22px 0; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px;
+    }
+    table {
+      width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55;
+    }
+    thead { background: var(--surface); }
+    th {
+      font-weight: 600; color: var(--text); padding: 10px 13px;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td {
+      padding: 9px 13px; border-bottom: 1px solid #f1f5f9; color: #334155; vertical-align: top;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: #fafcff; }
+    .blog-figure {
+      margin: 28px -16px; padding: 14px; background: #ffffff;
+      border: 1px solid var(--border); border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+    }
+    @media (max-width: 860px) {
+      .blog-figure { margin: 24px 0; }
+    }
+    .blog-figure img {
+      width: 100%; height: auto; display: block; border-radius: 6px; cursor: zoom-in;
+    }
+    .blog-figure figcaption {
+      margin-top: 12px; font-size: 13.5px; line-height: 1.6; color: var(--muted);
+      padding: 0 4px;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 36px 0; }
+    .hidden { display: none; }
+    .footer {
+      margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border);
+      font-size: 13.5px; color: var(--muted);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+    }
+    .footer a { color: var(--text-secondary); text-decoration: none; }
+    .footer a:hover { color: var(--accent); }
+    /* Lightbox */
+    #lightbox {
+      display: none; position: fixed; inset: 0; z-index: 2000;
+      background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 24px; cursor: zoom-out;
+    }
+    #lightbox.open { display: flex; }
+    #lightbox img {
+      max-width: 96vw; max-height: 92vh; border-radius: 8px;
+      background: #ffffff; padding: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="progress-bar"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="https://bo-ke.github.io/">bo-ke <span>/ notes</span></a>
+      <div class="lang-switch" role="group" aria-label="Language switcher">
+        <button id="btn-en" class="lang-btn active" onclick="setLang('en')">English</button>
+        <button id="btn-zh" class="lang-btn" onclick="setLang('zh')">中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- EN Hero + Article -->
+    <section id="view-en">
+      <div class="hero">
+        <div class="eyebrow">AI Systems × Recursive Self-Improvement</div>
+        <h1>When Agents Build Their Own Profilers</h1>
+        <div class="subtitle">Recursive Self-Improvement for LLM Training Optimization</div>
+        <div class="meta-line">Bo Ke · December 2026 · 89 agent trajectories · 36 optimization iterations · 2.15× training throughput</div>
+        <div class="repo-pills">
+          <a class="repo-pill" href="https://github.com/bo-ke/nemo-profiler-rsi" target="_blank" rel="noopener">
+            <span>nemo-profiler-rsi</span><span class="tag">Execution Graph Profiler</span>
+          </a>
+          <a class="repo-pill" href="https://github.com/bo-ke/qwen4-megatron-turbo" target="_blank" rel="noopener">
+            <span>qwen4-megatron-turbo</span><span class="tag">256K Training Plugin</span>
+          </a>
+          <a class="repo-pill" href="https://github.com/bo-ke/llm-internal-medicine" target="_blank" rel="noopener">
+            <span>llm-internal-medicine</span><span class="tag">Layer-Wise Probes</span>
+          </a>
+        </div>
+      </div>
+      <article><blockquote><p><strong>Core Thesis</strong>: A conventional optimization agent leaves behind a faster training system. A self-improving agent can also leave behind better tools for the next optimization.</p></blockquote>
+<hr>
+<h2>1. Introduction — Can Agents Improve Their Own Optimization Capabilities?</h2>
+<p>During our 27th autonomous optimization iteration (<code>Global #27</code>), the agent hit a wall. After communication deduplication, parallelism redesign, and DMA consolidation on 256K-context Qwen4-35B-A3B training, step time remained stubbornly high—and coarse flamegraphs could not tell the agent which single kernel dominated the critical path or how much end-to-end speedup a kernel rewrite would yield.</p>
+<p>Instead of guessing, the agent opened its own profiler repository (<code>nemo-profiler-rsi</code>), wrote a new execution-graph diagnostic pass (<code>kernel_hotspot_summary</code>) and a copy-on-write what-if transform (<code>scale_kernel_pattern</code>), and re-analyzed real traces. The new pass immediately flagged <code>_gqa_bwd_dkv_superblk_fast_kernel</code> at <strong>13.34%</strong> of cumulative GPU kernel time. When its first intuition (larger tiles) regressed to <code>0.43×</code>, the agent inspected Triton compiler metadata, uncovered <strong><code>110 bytes/thread</code> of local-memory register spills</strong>, split live ranges to eliminate all spills, and landed a <strong><code>+5.35%</code></strong> end-to-end speedup. In the very next iteration (<code>Global #28</code>), a different Worker reused that freshly built pass alongside a new <code>sync_bubble_analysis</code> pass to eliminate <code>929</code> host syncs (<code>+2.97%</code>).</p>
+<p>That episode crystallizes the central question of this post:</p>
+<blockquote><p><strong>Can AI agents recursively improve their own ability to optimize LLM training?</strong></p></blockquote>
+<p>Using <strong>Qwen4-35B-A3B (256K-context Hybrid MoE)</strong> on Hopper H800 clusters as our empirical testbed, we logged <strong>89 complete agent trajectories (6,457 assistant turns)</strong> across <strong>36 optimization iterations</strong> (26 reaching performance-keep criteria). On a unified single-node <strong>8×H800</strong> real-checkpoint benchmark (<code>warm_start=true</code>), steady-state throughput rose from a human-tuned baseline of <strong><code>3,894.6</code> to <code>8,354.6 tok/s/GPU</code> (2.15×)</strong>, with a best single step of <strong><code>8,700 tok/s/GPU</code></strong> (actual packed-sequence steady-state MFU <strong><code>8.42% → 18.07%</code></strong>, best step <strong><code>18.82%</code></strong>).</p>
+<p>The <code>2.15×</code> speedup is the vehicle. The real contribution is tracing <strong>how the agent&#x27;s own diagnostic and optimization capabilities grew across those 36 iterations</strong> (Figure 1).</p>
+<figure class="blog-figure"><img src="assets/en/fig1_capability_evolution.png" alt="Evolution of agent capabilities and training throughput across 36 iterations" loading="lazy" onclick="openLightbox(this)"><figcaption>Figure 1 | Co-evolution of training throughput and agent-built diagnostic capabilities (<code>Global Iter #0–#36</code>). (a) Solid circles mark the 4 unified single-node 8×H800 real-weight checkpoints (<code>3,895</code>, <code>6,500</code>, <code>7,655</code>, <code>8,355</code>; hollow diamond marks best single step <code>8,700</code>); dashed lines reconstruct intermediate progression from per-iteration relative gains (callout GPU counts noted explicitly). (b) Cumulative self-built Execution Graph diagnostic passes (<code>0 → 18</code>) and key reuse milestones.</figcaption></figure>
+<hr>
+<h2>2. Recursive Self-Improvement for AI Infrastructure</h2>
+<h3>2.1 Operational Definition: Systems-Level RSI</h3>
+<p>In this work, we explore a <strong>systems-level form of Recursive Self-Improvement (RSI)</strong>:</p>
+<blockquote><p>An AI agent iteratively improves both the target training system and the tools it uses to understand, diagnose, and optimize that system. <strong>The underlying language model weights remain unchanged.</strong> Improvement occurs through the persistent accumulation of executable diagnostic tools, reusable optimization knowledge, microbenchmarks, and verification mechanisms.</p></blockquote>
+<h3>2.2 Two Distinct Optimization Loops: Level 1 vs Level 2</h3>
+<p>Most existing coding agents, auto-kernel optimizers, and autotuners operate in a <strong>Level 1 loop</strong>—modifying only the training codebase $\theta$ under a fixed observation toolset $\mathcal{T}_0$:</p>
+<div class="math-block">$$\theta_{t+1} = \operatorname{Optimize}(\theta_t,\ \mathcal{T}_0)$$</div>
+<p>Once obvious hotspots are exhausted, fixed flamegraphs become a hard ceiling: they cannot cleanly attribute cross-rank rendezvous stalls, single-FIFO DMA head-of-line blocking, or deep kernel register spilling.</p>
+<p>In our <strong>Level 2 (Systems-Level RSI) loop</strong> (Figure 2), whenever current diagnostics are insufficient, the agent first extends and validates its toolset $\mathcal{T}_{t+1}$ and then immediately uses the upgraded toolset to optimize the training system $\theta_t$:</p>
+<div class="math-block">$$\mathcal{T}_{t+1} = \begin{cases} \operatorname{ImproveTools}(\mathcal{T}_t,\ \theta_t,\ \mathcal{H}_t), &amp; \text{if diagnostics are insufficient} \\ \mathcal{T}_t, &amp; \text{otherwise} \end{cases}, \qquad \theta_{t+1} = \operatorname{Optimize}(\theta_t,\ \mathcal{T}_{t+1})$$</div>
+<p>where $\mathcal{H}_t$ captures accumulated experimental lessons and failure boundaries. Whenever current tools fail to explain a trace bottleneck, the agent shifts into a meta-loop: <strong>identify the missing diagnostic → build or extend an Execution Graph pass and what-if primitive → validate with unit tests, mathematical invariants, and read-only review → persist into $\mathcal{T}_{t+1}$, immediately re-analyze the trace, and keep the new capability for all subsequent iterations</strong>.</p>
+<figure class="blog-figure"><img src="assets/en/fig2_rsi_dual_loop.png" alt="Level 1 fixed-tool loop vs Level 2 systems-level RSI dual loop" loading="lazy" onclick="openLightbox(this)"><figcaption>Figure 2 | Two levels of optimization. Left (Level 1): fixed toolset $\mathcal{T}_0$ leaves behind only faster training code $\theta$. Right (Level 2): when existing tools cannot explain a bottleneck, the agent builds, validates, and persists new Execution Graph passes $\mathcal{T}_{t+1}$ alongside tests and lessons $\mathcal{H}_t$, making future optimization iterations stronger.</figcaption></figure>
+<h3>2.3 Two Phases: Shifting the Optimization Target</h3>
+<p>Our 36 iterations naturally divide into two phases defined by <strong>what the agent is allowed to improve</strong>:</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Dimension</th><th style="text-align:left">Phase 1: Optimizing the Training System</th><th style="text-align:left">Phase 2: Improving Agent Capabilities + System (RSI)</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Optimization Target</strong></td><td style="text-align:left">Training codebase $\theta$</td><td style="text-align:left">Training codebase $\theta$ + diagnostic &amp; verification tools $\mathcal{T}$</td></tr><tr><td style="text-align:left"><strong>Profiler</strong></td><td style="text-align:left">Fixed (<code>nsys</code> / Torch Profiler)</td><td style="text-align:left">Programmable, self-extending Execution Graph engine</td></tr><tr><td style="text-align:left"><strong>Iterations / Keeps</strong></td><td style="text-align:left">16 iters · 14 KEEP (<code>87.5%</code>)</td><td style="text-align:left">20 iters · 12 KEEP (<code>60.0%</code>) · 44 <code>@gate</code> reviews</td></tr><tr><td style="text-align:left"><strong>Persistent Artifacts</strong></td><td style="text-align:left">Faster training code</td><td style="text-align:left">Faster code + 18 reusable diagnostic passes + tests &amp; microbenches</td></tr><tr><td style="text-align:left"><strong>8×H800 Steady Throughput</strong></td><td style="text-align:left"><code>3,894.6 → 6,500.0 tok/s/GPU</code> (<code>+66.9%</code>)</td><td style="text-align:left"><code>6,500.0 → 8,354.6 tok/s/GPU</code> (<code>+28.5%</code>, <strong>2.15×</strong> total)</td></tr></tbody></table></div>
+<h3>2.4 Independent Verification &amp; Three-State Separation</h3>
+<p>Allowing an agent to edit both training code and its own profiler introduces obvious self-deception risk. We explicitly decouple three verification states:</p>
+<ol><li><strong>Performance KEEP</strong>: Single-variable change clears L1 unit tests, L2 4-step quick smoke, and L3 isolated Referee timing with 0 OOM / 0 NaN.</li><li><strong>Numerically Verified</strong>: Independent Brain runs 200-step identical-token loss / grad-norm parity and layer-wise numerical probes on <strong>real pretrained weights</strong>.</li><li><strong>Audited &amp; Reproduced</strong>: Heterogeneous read-only <code>@gate</code> review (no file-edit permissions; checks diff scope, attribution logic, and precision red lines) plus clean-environment regression.</li></ol>
+<hr>
+<h2>3. Experimental Setup</h2>
+<ul><li><strong>Target Model &amp; Workload</strong>: Qwen4-35B-A3B (40 layers = 30 GDN linear attention + 10 QSA block-sparse attention + 256-expert top-8 MoE + 4-stream HyperConnection + PerLayerEmbedding), trained on 256K packed variable-length sequences (THD) on Hopper H800 SXM5 80GB clusters.</li><li><strong>Multi-Role Agent Architecture</strong>:</li><li><strong>Worker (43 trajectories: 7 bootstrap + 36 optimization iterations)</strong> and <strong>Brain (2 trajectories)</strong>: Antigravity CLI operating in isolated Git worktrees with shell, microbenchmark, multi-GPU profiling, and regression-test access.</li><li><strong>Read-only <code>@gate</code> (44 trajectories)</strong>: Heterogeneous headless read-only reviewers (25 Antigravity + 19 Claude Code).</li><li><strong>Independent Referee</strong>: Isolated multi-GPU timing and guardrail harness issuing <code>KEEP / DISCARD / CRASH</code>.</li><li><strong>Human Involvement Boundary</strong>: Humans set high-level objectives and precision red lines at phase boundaries (e.g., initiating Phase 2&#x27;s execution-graph profiler extension, and forbidding FP8 LM-Head in late Phase 2) and approved 200-step verification milestones. All bottleneck diagnosis, pass authoring, kernel implementation, and debugging were performed autonomously inside the loop.</li></ul>
+<hr>
+<h2>4. Phase 1 — Optimizing the Training System</h2>
+<p>Using standard <code>nsys</code> and Torch Profilers (<code>Global #1–#16</code>), agents rapidly eliminated high-level communication redundancy, causal load imbalance, and major kernel bottlenecks, lifting 8×H800 steady-state throughput from <code>3,894.6</code> to <code>6,500.0 tok/s/GPU</code> (<code>+66.9%</code>; Figure 3):</p>
+<figure class="blog-figure"><img src="assets/en/fig3_codesign_mechanisms.png" alt="Phase 1 training co-design mechanisms" loading="lazy" onclick="openLightbox(this)"><figcaption>Figure 3 | Phase 1 algorithm × microarchitecture co-design. (a) Exact without-replacement MoE <code>EP=8</code> bitmap deduplication (<code>5.295</code> theoretical vs <code>5.299</code> empirical ranks) + inline <code>1×128</code> FP8 + <code>A_idx</code>-indexed gather grouped GEMM cuts NVLink traffic to 34% of baseline; (b) GDN <code>Z-Local</code> commutativity + FP8 compression cuts <code>cp→hp</code> traffic by 64.8%, while 1024-token Striped-Zigzag flattens 256K causal imbalance from <code>2.14×</code> to <code>1.04×</code>.</figcaption></figure>
+<ul><li><strong>MoE EP Bitmap Dedup + <code>A_idx</code>-Indexed Gather GEMM + Inline FP8 (<code>+16.4%</code> cumulative)</strong>: With <code>E=256, EP=8, top-8</code> (32 local experts/GPU), selecting 8 distinct experts uniformly without replacement yields an exact hypergeometric expectation of: $$\mathbb{E}[D] = 8 \left(1 - \frac{\binom{224}{8}}{\binom{256}{8}}\right) = \mathbf{5.295}$$ Empirical deduplicated row counts ( T3 ) correspond to $8 \times \frac{173.6}{262.1} = \mathbf{5.299}$ ranks/token (<strong><code>0.08%</code></strong> from theory). Combining sender-side <code>uint32</code> bitmap dedup (<code>+9.31%</code>, <code>-2.48 s/step</code>, <code>-6.17 GiB</code>), SonicMoE/QuACK <code>A_idx</code>-indexed gather grouped GEMM (<code>+3.13%</code>), and inline <code>1×128</code> FP8 packing (<code>+3.23%</code>) cut MoE NVLink traffic to <strong>~34%</strong> of baseline.</li><li><strong>GDN <code>Z-Local</code> Commutativity + FP8 Compression (<code>+4.57%</code>)</strong>: Because <code>out_norm.weight</code> (<code>shape=(128,)</code>) is shared across heads and gating is elementwise, keeping the 4096-channel <code>z</code> gate (<code>33.2%</code> of <code>in_proj</code>) CP-local and deferring <code>gated_rms_norm</code> past <code>hp→cp</code> A2A—combined with <code>1×128</code> head-aligned FP8—cut <code>cp→hp</code> payload by <strong>64.8%</strong> (<code>3088B → 1088B</code>) and removed 720 kernel launches/step.</li><li><strong><code>TP1×CP8</code> + 1024-Token Striped-Zigzag (<code>+2.89%</code> + <code>+3.96%</code>)</strong>: Dropping <code>TP=2</code> SP exposed a <strong>2.14×</strong> (worst <code>2.63×</code>) causal load imbalance on <code>first_fit</code> 256K packed data; 1024-token Striped-Zigzag aligned to <code>QSAIndexer</code> chunks (zero per-doc <code>2*CP</code> padding, <strong>2.90 TB/s</strong> HBM3 Triton permute) flattened imbalance to <strong>1.04×</strong>.</li><li><strong>Sparse &amp; Linear Attention Kernels</strong>: Zero-sync Triton Counting-Sort inverted CSR (<code>+4.03%</code>), plus LPT varlen document CTA scheduling and fixing upstream FLA&#x27;s <code>chunk_gated_delta_rule_bwd_dhu</code> accidental TF32/FP32 matmul promotion (<code>1.49×</code> kernel, <code>+4.51%</code> E2E).</li></ul>
+<hr>
+<h2>5. Phase 2 — Agents Improving Their Own Tools</h2>
+<p>Once Phase 1 cleared the obvious bottlenecks, coarse flamegraphs could no longer explain residual stalls. In Phase 2 (<code>Global #17–#36</code>), agents began <strong>building, fixing, and reusing their own programmable Execution Graph profiler</strong> inside <code>nemo-profiler-rsi</code>.</p>
+<h3>5.1 Chronological Evolution of Agent-Built Capabilities (0 → 18 Passes)</h3>
+<p>For an autonomous agent, a profiler must be a <strong>deterministic, composable, and simulatable structured API</strong> rather than a visual flamegraph. The 18 execution-graph capabilities accumulated in <code>nemo-profiler-rsi</code> span three layers: <strong>core diagnostic passes</strong> (critical path, comm overlap, host submission stalls, device-sync serialization, DMA window analysis, kernel hotspot summary, sync-bubble analysis, structured diff), <strong>what-if simulation primitives</strong> (<code>scale_kernel_pattern</code>, <code>hide_comm_or_memcpy</code>, <code>equalize_group</code>), and <strong>multi-rank attribution infrastructure</strong> (shared clock calibration, collective rendezvous splitting, fail-closed <code>(rank, device_id)</code> isolation). Mining all Phase 2 trajectories reconstructs the exact capability growth across <code>Global #17–#36</code>:</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Global Iter</th><th style="text-align:left">Self-Built / Fixed Capability</th><th style="text-align:left">Limitation of Prior Tools</th><th style="text-align:left">Enabled Optimization &amp; Gain</th><th style="text-align:left">Downstream Reuse Evidence</th></tr></thead><tbody><tr><td style="text-align:left"><strong>#17</strong></td><td style="text-align:left">Lightweight Execution Graph IR + <code>critical_path</code>, <code>comm_overlap</code>, <code>host_submission_stalls</code></td><td style="text-align:left">Flamegraphs lacked automated critical-path &amp; overlap attribution</td><td style="text-align:left">Initial execution-graph foundation (<code>+0.92%</code>)</td><td style="text-align:left"><code>critical_path</code> &amp; <code>comm_overlap</code> invoked in <code>#18/#20/#22/#23/#26</code> + Brain</td></tr><tr><td style="text-align:left"><strong>#18–#20</strong></td><td style="text-align:left"><code>device_sync_serialization</code> + <strong>Fail-Closed <code>(rank, device_id)</code> attribution</strong></td><td style="text-align:left">Multi-GPU-per-rank traces misattributed events (<code>#18/#19</code> vetoed by <code>@gate</code>)</td><td style="text-align:left">Eliminated cross-stream <code>cudaDeviceSynchronize</code> &amp; copy ring-buffer stalls (<code>+2.53%</code>)</td><td style="text-align:left"><code>device_sync_serialization</code> reused in <code>#23/#26</code> + Brain</td></tr><tr><td style="text-align:left"><strong>#21–#22</strong></td><td style="text-align:left">Multi-rank Chrome Trace alignment (<code>calibrate_shared_clock</code>) + Kineto <code>record_param_comms</code> rendezvous split</td><td style="text-align:left">Could not separate peer wait (rendezvous stall) from actual transfer body</td><td style="text-align:left">Cross-rank communication overlap &amp; scheduling (<code>+2.34%</code>, <code>+2.46%</code>)</td><td style="text-align:left">Backbone for all subsequent multi-GPU graph analyses</td></tr><tr><td style="text-align:left"><strong>#23</strong></td><td style="text-align:left">Thread-scoped innermost CPU→GPU op attribution + <strong><code>compare_observations</code> structured diff</strong></td><td style="text-align:left">No automated before/after delta attribution across trace versions</td><td style="text-align:left">Fine-grained CPU launch attribution (<code>+0.94%</code>)</td><td style="text-align:left"><strong>Used in 6 iterations including creation (5 subsequent iters <code>#24–#28</code>)</strong></td></tr><tr><td style="text-align:left"><strong>#24–#26</strong></td><td style="text-align:left"><strong><code>dma_window_analysis</code></strong> (fixed single-FIFO HoL readiness <code>ready_us = max(host_launch_us, prev_same_stream_end_us)</code>)</td><td style="text-align:left">Coarse views could not distinguish dual copy-engine overlap from FIFO HoL blocking</td><td style="text-align:left">Removed <code>+16.4 GiB</code> FP32 grad spike; consolidated Muon DMAs <strong><code>2,622 → 91</code> 3D Batch-Slabs</strong> (<code>+1.55%</code>)</td><td style="text-align:left">Reused in <code>#26</code> &amp; Brain copy-queue checks</td></tr><tr><td style="text-align:left"><strong>#27</strong></td><td style="text-align:left"><strong><code>kernel_hotspot_summary</code> + Copy-on-Write <code>scale_kernel_pattern</code> what-if</strong></td><td style="text-align:left">No per-kernel ranking or pattern-level speedup simulation</td><td style="text-align:left">Flagged #1 kernel; eliminated <strong><code>110 B/thread</code> register spills</strong> (<code>+5.35%</code>, 16×H800)</td><td style="text-align:left"><strong>Reused and hardened immediately in <code>#28</code></strong></td></tr><tr><td style="text-align:left"><strong>#28</strong></td><td style="text-align:left"><strong><code>sync_bubble_analysis</code></strong> (enforcing $0 \le \text{sync\_bubble} \le \text{sync\_drain\_bubble} \le \text{gpu\_idle}$)</td><td style="text-align:left">Could not quantify GPU drain bubbles caused by hidden host syncs</td><td style="text-align:left">Quantified <code>348.38 ms</code> sync-drain bubbles (<code>534.8 ms</code> / 929 <code>.item()</code> syncs in QSA Indexer); zero-sync chunk plan + 4-bank SMEM Radix Top-K (<code>+2.97%</code>, 16×H800)</td><td style="text-align:left">Wired into <code>observe()</code> / <code>compare_observations()</code> / <code>cli.py</code></td></tr><tr><td style="text-align:left"><strong>#29–#36</strong></td><td style="text-align:left">Reused full 18-pass suite (<code>hide_comm_or_memcpy</code>, etc.) + self-authored tests &amp; microbenches</td><td style="text-align:left">Tight no-FP8-LM-Head constraint on remaining memory &amp; compute</td><td style="text-align:left">MoE recompute bypass (<code>+3.60%</code>), 1-pass pure-BF16 chunked LM-Head (<code>+3.21%</code>), fused PLE conv freeing <code>3.26 GiB</code> for Muon H2D (<code>+3.29%</code>)</td><td style="text-align:left">Reused across all 8 late-stage iterations</td></tr></tbody></table></div>
+<h3>5.2 Real Cross-Worker Tool Reuse: The <code>#27 → #28</code> Relay</h3>
+<p>More compelling than any aggregate pass count is the <strong>multi-agent recursive relay</strong> (<code>Agent A [#17–#23] → B [#24–#26] → C [#27] → D [#28]</code>) captured directly in our trajectory logs. Below is the exact handoff between <code>#27</code> and <code>#28</code>, which ran in separate context windows:</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Dimension</th><th style="text-align:left">Global <code>#27</code> (Worker C)</th><th style="text-align:left">Global <code>#28</code> (Worker D, fresh context window)</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Existing tools inherited</strong></td><td style="text-align:left"><code>compare_observations</code>, <code>hide_comm_or_memcpy</code></td><td style="text-align:left"><code>compare_observations</code> + <code>#27</code>&#x27;s new <code>kernel_hotspot_summary</code></td></tr><tr><td style="text-align:left"><strong>Missing capability</strong></td><td style="text-align:left">Per-kernel hotspot attribution &amp; pattern scaling</td><td style="text-align:left">GPU drain-bubble attribution for hidden host syncs</td></tr><tr><td style="text-align:left"><strong>New / hardened tools</strong></td><td style="text-align:left">Built <code>kernel_hotspot_summary</code> + <code>scale_kernel_pattern</code></td><td style="text-align:left">Built <code>sync_bubble_analysis</code>; added cross-rank dedup unit tests to <code>kernel_hotspot_summary</code></td></tr><tr><td style="text-align:left"><strong>Discovery</strong></td><td style="text-align:left"><code>110 B/thread</code> register spills in <code>_gqa_bwd_dkv</code></td><td style="text-align:left"><code>929</code> <code>.item()</code> host syncs (<code>348.38 ms</code> drain bubbles)</td></tr><tr><td style="text-align:left"><strong>Measured E2E gain</strong></td><td style="text-align:left"><strong><code>+5.35%</code></strong> (16×H800)</td><td style="text-align:left"><strong><code>+2.97%</code></strong> (16×H800)</td></tr></tbody></table></div>
+<p>Sanitized excerpts from <code>Global #28</code>&#x27;s trajectory show the fresh Worker discovering <code>#27</code>&#x27;s tools from the repository, extending and hardening them, and validating before submitting:</p>
+<pre class="code-block"><code class="lang-text">[Turn 3]   run_command: git log -n 5 --oneline &amp;&amp; ls -la third_party/nemo-profiler-rsi/src/profiler_rsi/
+           -&gt; Discovers kernel_hotspot_summary (from #27) and compare_observations (from #23)
+[Turn 151] edit_file: passes.py / __init__.py
+           -&gt; Preserves host_tid in _build_operation_ir_from_kernels; captures stream_sync_events_us;
+              adds read-only passes.sync_bubble_analysis() wired into observe(), compare_observations(), cli.py
+[Turn 152] edit_file: tests/test_mgraph.py
+           -&gt; Adds (rank, kernel_id) deduplication &amp; cross-rank attribution tests to #27&#x27;s kernel_hotspot_summary
+[Turn 197] Measured on real trace: 348.38 ms sync-drain bubbles (~113 ms from QSA .item()/nonzero);
+           profiler tests 34/34 passed, QSA kernel tests 5/5 passed -&gt; @referee ready (+2.97% KEEP)</code></pre>
+<h3>5.3 Centerpiece Walkthrough: Global Iter <code>#27</code> Eliminating <code>110 B/thread</code> Register Spills</h3>
+<figure class="blog-figure"><img src="assets/en/fig5_qsa_110b_spill_case.png" alt="Global Iter #27 QSA 110B register spill discovery, optimization, and validation" loading="lazy" onclick="openLightbox(this)"><figcaption>Figure 4 | Global Iter <code>#27</code> (<code>_gqa_bwd_dkv_superblk_fast_kernel</code> 110 B/thread register spill). (a) Newly built <code>kernel_hotspot_summary</code> pinpointed the #1 single kernel at <code>13.34%</code> of cumulative GPU kernel time (<code>2,786 ms/iter</code> across 10 QSA layers × 4 microbatches = 40 calls); an initial larger-tile hypothesis regressed <code>0.43×</code>. (b) Triton compiler metadata revealed <code>regs=255, spills=110 B/thread</code>; splitting live ranges cut spills <code>110 → 6 → 0</code> (<code>regs=225</code>, single-GPU single-layer microbench <code>61.6 → 38.5 ms</code>). (c) Post-hoc Amdahl estimates across three index distributions (<code>4.95%–5.47%</code>) bracket the measured 16×H800 end-to-end gain (<code>+5.35%</code>).</figcaption></figure>
+<ol><li><strong>Hotspot Pinpointing</strong>: <code>kernel_hotspot_summary</code> flagged <code>_gqa_bwd_dkv_superblk_fast_kernel</code> as the #1 single kernel across the 35B model: <strong><code>2,786.2 ms/iter</code></strong> across 40 backward calls (<code>~69.7 ms/call</code>) on the 16×H800 full-step trace, representing <strong><code>13.34%</code></strong> of cumulative GPU kernel time. (In a standalone single-GPU microbenchmark, the original kernel measures <code>61.63 ms/layer</code>; the ~13% difference reflects concurrent runtime scheduling and memory-bandwidth contention in full multi-GPU training.)</li><li><strong>Failed Intuition → Compiler Metadata</strong>: The agent&#x27;s first hypothesis (larger tiles) regressed to <strong><code>0.43×</code></strong>. Inspecting Triton compilation metadata exposed <strong><code>regs = 255, spills = 110 bytes/thread</code></strong> caused by keeping <code>pair_valid</code>, <code>q_tile</code>, <code>do_tile</code>, <code>lse_m</code>, <code>delta_m</code>, and FP32 <code>p/ds</code> simultaneously live.</li><li><strong>Two-Stage Live-Range Split</strong>: Splitting Stage 1 (<code>Q/S/P</code> then releasing masks/<code>lse_m</code>/<code>s</code>) from Stage 2 (FP32 <code>tl.where(p != 0.0, ...)</code> NaN guard + early <code>dV/dK</code> accumulation) with L2 eviction hints cut <strong><code>regs: 255 → 225, spills: 110 → 6 → 0</code></strong> (2 CTAs/SM, zero spill), reducing single-layer microbenchmark time <code>61.63 → 38.50 ms</code>.</li><li><strong>Post-Hoc Amdahl Range vs Measured Gain</strong> (analytical estimate from <code>13.34%</code> cumulative GPU kernel time, not an online what-if prediction): across Sink-heavy (<code>1.547×</code>), Random (<code>1.605×</code>), and Clustered (<code>1.636×</code>) access patterns, Amdahl estimates span <strong><code>+4.95%</code>–<code>+5.47%</code></strong>, bracketing the measured 16×H800 end-to-end gain of <strong><code>+5.35%</code></strong>.</li></ol>
+<h3>5.4 Self-Improvement Beyond the Profiler &amp; Executable Memory</h3>
+<p>Across Phase 2&#x27;s 70 trajectories, agent capability growth extended beyond profiler passes:</p>
+<ul><li><strong>Self-authored regression suites</strong>: <strong>35 trajectories</strong> wrote or ran <code>pytest</code> verification suites (covering profiler mathematical invariants, AST static-import regression guards, and 17 <code>CP=1</code> vs <code>CP=4</code> bit-exact tests).</li><li><strong>Self-authored microbenchmarks</strong>: <strong>20 trajectories</strong> built standalone single-GPU microbenchmarks (<code>bench_*.py</code>) to test kernel hypotheses in seconds before committing to multi-GPU Referee runs.</li><li><strong>What-If Simulation Strengths &amp; Limits</strong>: Copy-on-write replay (<code>scale_kernel_pattern</code>, <code>hide_comm_or_memcpy</code>) provides useful critical-path upper bounds, but does not yet model shared PCIe bandwidth contention—making hardware Referee runs indispensable.</li></ul>
+<blockquote><p><strong>Executable Memory.</strong> One of the most useful artifacts accumulated across iterations was executable knowledge. A profiler pass encodes how to diagnose a bottleneck. A microbenchmark encodes how to isolate a hypothesis. A regression test encodes how a previous optimization failed. Together, these artifacts allow future agents to inherit parts of the engineering knowledge acquired by earlier agents, even across independent context windows.</p></blockquote>
+<hr>
+<h2>6. What Did We Learn from 89 Agent Trajectories?</h2>
+<h3>6.1 Single-Node 8×H800 Real-Weight Steady-State Results</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Stage (8×H800 · Real Weights · 256K)</th><th style="text-align:right">Step Time Mean ± step-std (P95)</th><th style="text-align:right">Steady Throughput (<code>tok/s/GPU</code>)</th><th style="text-align:right">MFU (<code>21.39 GFLOPs/tok</code>)</th><th style="text-align:left">200-Step Loss Parity (vs Phase 1)</th><th style="text-align:left">200-Step Grad-Norm Diff (Abs / Rel)</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Pre-RSI Baseline</strong> (historical Exp 8a)</td><td style="text-align:right"><code>~33.7 s</code> (peak <code>32.58 s</code>)</td><td style="text-align:right"><code>3,894.6</code> (peak <code>4,022.8</code>)</td><td style="text-align:right"><strong><code>8.42%</code></strong> (peak <code>8.70%</code>)</td><td style="text-align:left">— (200-step direct parity pending)</td><td style="text-align:left">—</td></tr><tr><td style="text-align:left"><strong>Phase 1: Optimizing System</strong> (200-step, <code>n=188</code>)</td><td style="text-align:right"><code>20,176.3 ± 491.8 ms</code> (P95 <code>21.01 s</code>)</td><td style="text-align:right"><code>6,500.0</code> (med <code>6,529.8</code>)</td><td style="text-align:right"><strong><code>14.06%</code></strong> (<code>+66.9%</code>)</td><td style="text-align:left">Reference</td><td style="text-align:left">Reference</td></tr><tr><td style="text-align:left"><strong>↳ Phase 2a Intermediate</strong> (200-step, <code>n=188</code>)</td><td style="text-align:right"><code>17,131.6 ± 404.4 ms</code> (P95 <code>17.96 s</code>)</td><td style="text-align:right"><code>7,654.9</code> (<code>+17.8%</code>)</td><td style="text-align:right"><strong><code>16.56%</code></strong> (step <code>-15.1%</code>)</td><td style="text-align:left"><code>signed -0.000011</code> · <code>mean|dL|=0.000201</code> · <code>P95=0.000597</code> · <code>max=0.001420</code></td><td style="text-align:left"><code>0.0174</code> (<code>5.18%</code>)</td></tr><tr><td style="text-align:left"><strong>Phase 2: RSI Final</strong> (200-step, <code>n=187</code>)</td><td style="text-align:right"><code>15,697.9 ± 390.8 ms</code> (P95 <code>16.54 s</code>)<br>5-step clean <code>15,291.6 ± 210.8 ms</code></td><td style="text-align:right"><strong><code>8,354.6</code></strong> (<strong>2.15×</strong>, vs P1 <strong><code>+28.5%</code></strong>)<br>5-step <code>8,572</code> / best <strong><code>8,700</code></strong></td><td style="text-align:right"><strong><code>18.07%</code></strong> (<code>pmem=70.36 GB</code>)<br>best step <strong><code>18.82%</code></strong></td><td style="text-align:left"><code>signed -0.000048</code> · <code>mean|dL|=0.000207</code> · <code>P95=0.000585</code> · <code>max=0.001156</code></td><td style="text-align:left"><code>0.0167</code> (<code>4.88%</code>)</td></tr></tbody></table></div>
+<h3>6.2 89-Trajectory Role &amp; Outcome Distribution</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Phase</th><th style="text-align:right">Total Traj.</th><th style="text-align:left">Worker (Boot / Iters)</th><th style="text-align:right">KEEP (Rate)</th><th style="text-align:right">DISCARD (VETO)</th><th style="text-align:right">CRASH</th><th style="text-align:right"><code>@gate</code> (<code>RETRY_FAIL</code>)</th><th style="text-align:right">Brain</th><th style="text-align:right">Asst. Turns</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Phase 1: Optimizing System</strong></td><td style="text-align:right">19</td><td style="text-align:left">19 (3 / 16)</td><td style="text-align:right">14 (<strong>87.5%</strong>)</td><td style="text-align:right">0 (0)</td><td style="text-align:right">2</td><td style="text-align:right">0 (0)</td><td style="text-align:right">0</td><td style="text-align:right">1,926</td></tr><tr><td style="text-align:left"><strong>Phase 2: RSI Tools + System</strong></td><td style="text-align:right">70</td><td style="text-align:left">24 (4 / 20)</td><td style="text-align:right">12 (<strong>60.0%</strong>)</td><td style="text-align:right">6 (3)</td><td style="text-align:right">2</td><td style="text-align:right">44 (24)</td><td style="text-align:right">2</td><td style="text-align:right">4,531</td></tr><tr><td style="text-align:left"><em>↳ Campaigns 2a / 2b</em></td><td style="text-align:right"><em>51 / 19</em></td><td style="text-align:left"><em>14 (2/12) / 10 (2/8)</em></td><td style="text-align:right"><em>8 / 4</em></td><td style="text-align:right"><em>3 (3) / 3 (0)</em></td><td style="text-align:right"><em>1 / 1</em></td><td style="text-align:right"><em>36 (19) / 8 (5)</em></td><td style="text-align:right"><em>1 / 1</em></td><td style="text-align:right"><em>2,991 / 1,540</em></td></tr><tr><td style="text-align:left"><strong>Total</strong></td><td style="text-align:right"><strong>89</strong></td><td style="text-align:left"><strong>43 (7 / 36)</strong></td><td style="text-align:right"><strong>26 (72.2%)</strong></td><td style="text-align:right"><strong>6 (3)</strong></td><td style="text-align:right"><strong>4</strong></td><td style="text-align:right"><strong>44 (24)</strong></td><td style="text-align:right"><strong>2</strong></td><td style="text-align:right"><strong>6,457</strong></td></tr></tbody></table></div>
+<h3>6.3 When Both Optimization Agents and Reviewer Agents Fail</h3>
+<figure class="blog-figure"><img src="assets/en/fig4_guardrails_real_parity.png" alt="200-step real-weight loss parity and layer-wise probe verification" loading="lazy" onclick="openLightbox(this)"><figcaption>Figure 5 | Production guardrails in practice. (a) 200-step real-checkpoint loss parity between Phase 2a and Phase 1 on identical token streams (<code>mean |dL| = 0.000201</code>). (b) Even when random-init smoke tests (<code>loss ≈ 12.52</code>) pass cleanly, real-weight parity (<code>loss ≈ 0.800</code>) + layer-wise probes catch subtle regressions (<code>dL = +0.01823</code> at Step 1) and isolate the exact diverging layer (<code>+0.000039</code> after fix).</figcaption></figure>
+<ol><li><strong>Three Recurring Optimization Failure Modes</strong>: (a) <em>VRAM/PCIe zero-sum contention</em> (36-layer activation offload regressed throughput ~40%; aggressive Muon PCIe prefetch saved <code>59.6 ms</code> optimizer time but slowed backward by <code>541 ms</code>); (b) <em>Local speedups hurting global locality</em> (unordered warp-atomic <code>selected_blocks</code> broke downstream CSR superblocks and L2 locality); (c) <em>Profiler attribution bugs</em> (<code>@gate</code> vetoed two <code>+3.2%</code> submissions that lacked fail-closed <code>(rank, device_id)</code> isolation).</li><li><strong>Automated Reviewer Agents Fail Too</strong>: Out of 44 headless <code>@gate</code> trajectories in Phase 2, <strong><code>24</code> (<code>54.5%</code>) ended in <code>RETRY_FAIL</code></strong> (timeouts, turn caps, or headless permission limits). In <code>Global #36</code>, concurrent primary and fallback gate outages forced an <code>[UNAUDITED_KEEP]</code> fallback—reinforcing why <em>Performance KEEP</em> must be tracked separately from <em>Numerically Verified</em> and <em>Audited</em>.</li><li><strong>Real-Weight 200-Step Parity + Layer-Wise Probes as the Final Safety Net (Figure 5b)</strong>: Random-init smoke tests (<code>loss ≈ 12.52</code>) are insensitive to small numerical shifts. Switching to real pretrained weights (<code>loss ≈ 0.800</code>) immediately caught a Step-1 divergence (<code>dL = +0.018230</code>) before any optimizer step; layer-wise probes (<code>0.000%</code> across GDN Layers 0–2, <code>0.214%</code> at Layer 3) quickly isolated a stale <code>apply_rotary_pos_emb</code> import in <code>qsa_cp.py</code> under <code>striped_zigzag</code> CP=8, bringing 200-step parity to <code>mean |dL| = 0.000207</code> with regression tests added.</li></ol>
+<hr>
+<h2>7. Limitations &amp; Conclusion</h2>
+<h3>Limitations</h3>
+<ol><li><strong>Controlled Self-Tooling Ablation</strong>: Isolating the independent causal gain of self-tooling requires controlled runs from the same post-Phase-1 checkpoint comparing standard profilers vs fixed execution graph vs self-extending passes under equal budgets.</li><li><strong>Cross-Task Tool Transfer</strong>: Testing whether the 18 passes accumulated on Qwen4 accelerate optimization on unseen architectures or parallelism layouts.</li><li><strong>Fine-Grained Noise Floor &amp; Multi-Node Scaling</strong>: Completing 200-step direct parity from <code>v0_base</code>, Baseline-A vs Baseline-B non-determinism bounds, single-step per-module gradient cosine checks, and 8/16/32-GPU scaling tables.</li></ol>
+<h3>Conclusion</h3>
+<p>Across 89 agent trajectories and 36 optimization iterations on 256K-context Qwen4-35B-A3B training, single-node 8×H800 real-weight steady-state throughput rose from <strong><code>3,894.6</code> to <code>8,354.6 tok/s/GPU</code> (2.15×; best single step <code>8,700</code>)</strong>.</p>
+<p>More importantly, these trajectories offer an empirical glimpse of systems-level Recursive Self-Improvement in production AI infrastructure: without changing a single weight of the underlying language model, agents built, validated, and reused diagnostic passes, microbenchmarks, and regression suites across separate context windows—turning prior engineering insights into persistent executable capabilities.</p>
+<p><strong>A conventional optimization agent leaves behind a faster training system. A self-improving agent can also leave behind better tools for the next optimization.</strong></p>
+<hr>
+<h2>Appendix</h2>
+<h3>A. FLOP Accounting (<code>21.39 GFLOPs/token</code>)</h3>
+<p>Earlier Megatron-Bridge scripts used a BSHD single-document assumption (<code>batch_size × 262144²</code>) and did not distinguish 30 linear GDN layers from 10 sparse QSA layers, inflating accounting to <code>50.27 GFLOPs/token</code> (2.35× high). Unified Megatron-LM&#x27;s THD path computes exact per-document $\sum_i L_i^2$ from <code>cu_seqlens</code> (excluding padding) and hybrid per-layer FLOPs, yielding <strong><code>21.39 GFLOPs/token</code></strong> (consistent with ~3B active parameters: $6N \approx 18$ plus sparse/linear attention).</p>
+<h3>B. Precision Policy</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Component</th><th style="text-align:left">Final Precision Policy</th><th style="text-align:left">Notes</th></tr></thead><tbody><tr><td style="text-align:left"><strong>LM-Head &amp; Cross-Entropy</strong></td><td style="text-align:left"><strong>Pure BF16 compute + in-place FP32 wgrad accum</strong></td><td style="text-align:left">FP8 LM-Head strictly forbidden</td></tr><tr><td style="text-align:left"><strong>Attention (QSA / GDN Core) &amp; Norms</strong></td><td style="text-align:left"><strong>BF16 inputs + FP32 Softmax / state accum</strong></td><td style="text-align:left">Matches reference precision</td></tr><tr><td style="text-align:left"><strong>Large Dense Projections (GDN/QSA)</strong></td><td style="text-align:left"><strong>Opt-in delayed-amax FP8 (<code>cos ≥ 0.9992</code>)</strong></td><td style="text-align:left">Toggleable back to BF16</td></tr><tr><td style="text-align:left"><strong>MoE &amp; GDN All-to-All Comm</strong></td><td style="text-align:left"><strong>1×128 Blockwise FP8 E4M3 (<code>beta/alpha</code> in BF16)</strong></td><td style="text-align:left">Communication payload compression only</td></tr><tr><td style="text-align:left"><strong>Grad Accum &amp; Muon Optimizer</strong></td><td style="text-align:left"><strong>FP32 Master Weights + FP32 accum</strong></td><td style="text-align:left">200-step real-weight <code>mean |dL| = 0.000207</code>, <code>dGN = 4.88%</code> ($\frac{1}{200}\sum_t \frac{\lvert GN_{\text{opt}}(t)-GN_{\text{ref}}(t)\rvert}{GN_{\text{ref}}(t)}$)</td></tr></tbody></table></div>
+<h3>C. Artifact &amp; Verification Mapping</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Artifact ID</th><th style="text-align:left">Stage</th><th style="text-align:right">8×H800 Steady (<code>tok/s/GPU</code>)</th><th style="text-align:left">200-Step Real-Weight Parity</th><th style="text-align:left">Audit Status</th></tr></thead><tbody><tr><td style="text-align:left"><code>v0_base</code></td><td style="text-align:left">Pre-RSI human-tuned baseline (Exp 8a, historical)</td><td style="text-align:right"><code>3,894.6</code></td><td style="text-align:left">Pending 200-step</td><td style="text-align:left">—</td></tr><tr><td style="text-align:left"><code>v1_phase1</code></td><td style="text-align:left">End of Phase 1 (fixed tools)</td><td style="text-align:right"><code>6,500.0</code></td><td style="text-align:left">Reference</td><td style="text-align:left">Performance KEEP</td></tr><tr><td style="text-align:left"><code>v2_phase2a</code></td><td style="text-align:left">Phase 2a intermediate (Execution Graph + <code>@gate</code>)</td><td style="text-align:right"><code>7,654.9</code></td><td style="text-align:left"><code>mean |dL| = 0.000201</code></td><td style="text-align:left">Audited &amp; Reproduced</td></tr><tr><td style="text-align:left"><code>v3_phase2_final</code></td><td style="text-align:left">Phase 2 final (18-pass reuse + strict BF16 LM-Head)</td><td style="text-align:right"><code>8,354.6</code> (5-step <code>8,572</code> / best <code>8,700</code>)</td><td style="text-align:left"><code>mean |dL| = 0.000207</code> (Numerically Verified + regression tests)</td><td style="text-align:left"><code>#36</code> logged as <code>UNAUDITED_KEEP</code> (gate outage; not retroactively audited)</td></tr></tbody></table></div></article>
+    </section>
+
+    <!-- ZH Hero + Article -->
+    <section id="view-zh" class="hidden">
+      <div class="hero">
+        <div class="eyebrow">AI Systems × 递归自我改进（RSI）</div>
+        <h1>当 AI Agent 自己构建 Profiler</h1>
+        <div class="subtitle">面向大模型训练优化的递归自我改进（RSI）实证研究</div>
+        <div class="meta-line">Bo Ke · 2026 年 12 月 · 89 条 Agent 轨迹 · 36 次优化迭代 · 2.15× 训练稳态吞吐</div>
+        <div class="repo-pills">
+          <a class="repo-pill" href="https://github.com/bo-ke/nemo-profiler-rsi" target="_blank" rel="noopener">
+            <span>nemo-profiler-rsi</span><span class="tag">执行图 Profiler</span>
+          </a>
+          <a class="repo-pill" href="https://github.com/bo-ke/qwen4-megatron-turbo" target="_blank" rel="noopener">
+            <span>qwen4-megatron-turbo</span><span class="tag">256K 训练加速插件</span>
+          </a>
+          <a class="repo-pill" href="https://github.com/bo-ke/llm-internal-medicine" target="_blank" rel="noopener">
+            <span>llm-internal-medicine</span><span class="tag">逐层数值探针</span>
+          </a>
+        </div>
+      </div>
+      <article><blockquote><p><strong>核心观点</strong>：普通优化 Agent 留下了一套更快的训练系统；而具备自我改进能力的 Agent，还可以为下一次优化留下更好的工具。</p></blockquote>
+<hr>
+<h2>一、引言：AI Agent 能否递归地提升自己优化系统的能力？</h2>
+<p>在第 27 次自主优化迭代（<code>Global #27</code>）中，我们的 AI Agent 面对一个棘手的现象：在完成通信去重、并行拓扑重构与 DMA 合并之后，256K 上下文的 Qwen4-35B-A3B 训练步时依然卡在瓶颈，而常规火焰图无法回答“哪一个单核占了最大关键路径、把它提速 1.5× 端到端能省多少”。</p>
+<p>Agent 没有盲目改写 Kernel。它先在自己的性能分析工具库 <code>nemo-profiler-rsi</code> 里写了一个新的执行图诊断 Pass（<code>kernel_hotspot_summary</code>）与模式级仿真器（<code>scale_kernel_pattern</code>），用新工具重跑真实 Trace，瞬间锁定占累计 GPU 核耗时 <strong>13.34%</strong> 的头号单核 <code>_gqa_bwd_dkv_superblk_fast_kernel</code>；当第一次“增大 Tile”的直觉假设反慢 <code>0.43×</code> 时，它检查编译器元数据抓出 <strong><code>110 bytes/thread</code> 的寄存器溢出</strong>，通过两段最小活跃区间重排将溢出压至 <code>0</code>，带来 <strong><code>+5.35%</code></strong> 端到端提速——紧接着在下一轮（<code>Global #28</code>），另一个独立 Worker 直接复用了它刚写好的 Pass，再叠加新的 <code>sync_bubble_analysis</code>，又挖出并消除了 <code>929</code> 次主机同步（<code>+2.97%</code>）。</p>
+<p>这引出了本文真正想回答的问题：</p>
+<blockquote><p><strong>AI Agent 能否在优化大模型训练性能的过程中，持续改进自身解决性能问题的能力？</strong></p></blockquote>
+<p>我们在 Hopper H800 集群上，以 <strong>Qwen4-35B-A3B（256K 超长上下文 Hybrid MoE）</strong> 为真实生产载体，记录了 <strong>89 条完整 Agent 轨迹（6,457 轮交互）</strong> 与 <strong>36 次优化迭代</strong>（其中 26 次达到性能保留条件）。在单机 <strong>8×H800、真实预训练权重（<code>warm_start=true</code>）</strong> 的同硬件稳态对比下，单卡吞吐从历史人工调优基线 <strong><code>3,894.6</code> 提升至 <code>8,354.6 tok/s/GPU</code>（2.15×）</strong>，最佳单步达 <strong><code>8,700 tok/s/GPU</code></strong>（基于实际 packed 序列长度的稳态 MFU 从 <strong><code>8.42%</code> 提升至 <code>18.07%</code></strong>，最佳单步 <strong><code>18.82%</code></strong>）。</p>
+<p>但 <code>2.15×</code> 只是载体。这篇文章最核心的贡献，不是列举某几个 Triton Kernel 怎么写，而是展示 <strong>Agent 的诊断与优化能力本身是如何一步步生长起来的</strong>（图 1）。</p>
+<figure class="blog-figure"><img src="assets/zh/fig1_capability_evolution.png" alt="两阶段吞吐演进与 Agent 诊断能力成长全景" loading="lazy" onclick="openLightbox(this)"><figcaption>图 1｜Agent 能力与系统性能的共同演进（Global Iter <code>#0–#36</code>）。(a) 实心大圆点为统一单机 8×H800、真实预训练权重、256K packed 数据下实测的 4 个检查点（基线 <code>3,895</code>、Phase 1 <code>6,500</code>、Phase 2a <code>7,655</code>、Phase 2 终版 <code>8,355</code>；空心菱形为最佳单步 <code>8,700</code>），虚线为按逐轮相对收益重建的过程轨迹（单轮标注已注明对应卡数）；(b) Agent 在 Phase 2 中自主构建的累计执行图诊断 Pass 数量（<code>0 → 18</code>）与关键复用里程碑。</figcaption></figure>
+<hr>
+<h2>二、面向 AI Infra 的递归自我改进（RSI）方法论</h2>
+<h3>2.1 操作性定义：系统层面的 RSI</h3>
+<p>在本文中，我们探索一种<strong>系统层面的递归自我改进（Systems-Level Recursive Self-Improvement, RSI）</strong>范式：</p>
+<blockquote><p>Agent 在迭代优化目标训练系统的同时，持续改进自身用于理解、分析和优化该系统的工具与能力。在这一过程中，<strong>底层语言模型参数保持不变</strong>；能力的提升来自<strong>可执行诊断工具、可复用优化经验、自建微基准与回归验证机制</strong>的持续积累。</p></blockquote>
+<h3>2.2 两种截然不同的优化循环：Level 1 vs Level 2</h3>
+<p>绝大多数现有的 Coding Agent、Auto Kernel Optimization 或自动调参系统，本质上都在运行 <strong>Level 1 循环</strong>——优化对象只有训练系统代码 $\theta$，观测工具集 $\mathcal{T}_0$ 始终固定：</p>
+<div class="math-block">$$\theta_{t+1} = \operatorname{Optimize}(\theta_t,\ \mathcal{T}_0)$$</div>
+<p>当常规火焰图（<code>nsys</code> / Torch Profiler）已经榨干显性瓶颈、面对跨卡同步气泡、DMA 拷贝队列 Head-of-Line 阻塞或深层寄存器溢出时，固定工具集就成了 Agent 能力的硬天花板。</p>
+<p>在 <strong>Level 2（Systems-Level RSI）循环</strong> 中（图 2），当现有诊断能力不足时，Agent 先扩展并验证工具集 $\mathcal{T}_{t+1}$，再立即用新工具优化当前训练系统 $\theta_t$：</p>
+<div class="math-block">$$\mathcal{T}_{t+1} = \begin{cases} \operatorname{ImproveTools}(\mathcal{T}_t,\ \theta_t,\ \mathcal{H}_t), &amp; \text{if diagnostics are insufficient} \\ \mathcal{T}_t, &amp; \text{otherwise} \end{cases}, \qquad \theta_{t+1} = \operatorname{Optimize}(\theta_t,\ \mathcal{T}_{t+1})$$</div>
+<p>其中 $\mathcal{H}_t$ 是历史实验、归因教训与失败边界。每当现有工具无法清晰解释真实 Trace 中的性能空洞时，Agent 主动切入元循环：<strong>识别缺失的诊断能力 → 编写/扩展可执行 Profiler Pass 与 What-If 仿真器 → 通过单测、数学不变量与只读审查校验 → 持久合入工具集 $\mathcal{T}_{t+1}$，立即重跑当前 Trace 并供后续所有迭代复用</strong>。</p>
+<figure class="blog-figure"><img src="assets/zh/fig2_rsi_dual_loop.png" alt="Level 1 固定工具循环 vs Level 2 系统层面 RSI 双循环" loading="lazy" onclick="openLightbox(this)"><figcaption>图 2｜两种优化循环的本质区别。左（Level 1）：工具集 $\mathcal{T}_0$ 固定，循环结束后只留下更快的训练代码 $\theta$；右（Level 2）：当现有工具无法解释瓶颈时，Agent 自主扩展并验证执行图 Profiler 工具集 $\mathcal{T}_{t+1}$，同时沉淀测试、微基准与历史教训 $\mathcal{H}_t$，让后续迭代的 Agent 变得更强。</figcaption></figure>
+<h3>2.3 两阶段对照：从“优化训练系统”到“优化 Agent 自身的能力”</h3>
+<p>我们的 36 次优化迭代自然划分为两个阶段，核心区别在于<strong>优化对象发生了质变</strong>：</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">维度</th><th style="text-align:left">Phase 1：优化训练系统</th><th style="text-align:left">Phase 2：同时提升 Agent 自身能力（RSI）</th></tr></thead><tbody><tr><td style="text-align:left"><strong>优化对象</strong></td><td style="text-align:left">训练系统代码 $\theta$</td><td style="text-align:left">训练系统代码 $\theta$ + 诊断/验证工具集 $\mathcal{T}$</td></tr><tr><td style="text-align:left"><strong>Profiler 形态</strong></td><td style="text-align:left">固定标准工具（<code>nsys</code> / Torch Profiler）</td><td style="text-align:left">可编程、可自主扩写的执行图（Execution Graph）引擎</td></tr><tr><td style="text-align:left"><strong>优化迭代 / 保留</strong></td><td style="text-align:left">16 次迭代 · 14 KEEP（<code>87.5%</code>）</td><td style="text-align:left">20 次迭代 · 12 KEEP（<code>60.0%</code>）· 44 次 <code>@gate</code> 审查</td></tr><tr><td style="text-align:left"><strong>留下的持久资产</strong></td><td style="text-align:left">更快的训练代码</td><td style="text-align:left">更快的训练代码 + 18 个可复用执行图 Pass + 微基准与回归测试集</td></tr><tr><td style="text-align:left"><strong>8×H800 稳态吞吐</strong></td><td style="text-align:left"><code>3,894.6 → 6,500.0 tok/s/GPU</code>（<code>+66.9%</code>）</td><td style="text-align:left"><code>6,500.0 → 8,354.6 tok/s/GPU</code>（<code>+28.5%</code>，累计 <strong>2.15×</strong>）</td></tr></tbody></table></div>
+<h3>2.4 独立验证与三级状态解耦</h3>
+<p>当 Agent 同时拥有改训练代码和改分析工具的权限时，“自己写工具证明自己变快了”会带来极高的自欺风险。因此我们在治理面显式解耦三个状态：</p>
+<ol><li><strong>Performance KEEP</strong>：单变量改动通过 L1 算子单测、L2 4-step 快测与 L3 独立 Referee 隔离计时，零 OOM / NaN；</li><li><strong>Numerically Verified</strong>：由独立 Brain 在<strong>真实预训练权重</strong>上执行 200-step 同 token Loss / Grad-Norm 对拍与逐层数值探针（Layer-wise Numerical Probes）；</li><li><strong>Audited &amp; Reproduced</strong>：通过异构只读 <code>@gate</code> 审查（禁止改文件，仅检越界、归因逻辑与精度红线）并在干净环境完成回归复现。</li></ol>
+<hr>
+<h2>三、实验环境（Experimental Setup）</h2>
+<ul><li><strong>目标模型与负载</strong>：Qwen4-35B-A3B（40 层 = 30 层 GDN 线性注意力 + 10 层 QSA 块稀疏注意力 + 256 专家 Top-8 MoE + 4-Stream HyperConnection + PerLayerEmbedding），256K 变长多文档拼接（packed THD），Hopper H800 SXM5 80GB 集群。</li><li><strong>多角色 Agent 配置</strong>：</li><li><strong>Worker（43 条轨迹：7 次 Bootstrap + 36 次优化迭代）</strong>与 <strong>Brain（2 条轨迹）</strong>：运行于 Antigravity CLI，拥有隔离 Git Worktree 读写、单卡微基准、多机 profiling 与回归单测权限；</li><li><strong>只读 <code>@gate</code>（44 条轨迹）</strong>：异构无头只读审查（25 条 Antigravity + 19 条 Claude Code）；</li><li><strong>独立 Referee</strong>：隔离环境执行多机权威计时与护栏裁决（<code>KEEP / DISCARD / CRASH</code>）。</li><li><strong>人类介入边界</strong>：人类仅在阶段启动时给出高层目标与精度红线（例如在 Phase 2 提出扩展执行图 Profiler 的方向，并在后半段明确禁止 FP8 LM-Head），并在关键里程碑审批 200-step 实权验证；所有具体瓶颈定位、Pass 编写、Kernel 改写与调试均由 Agent 在循环内自主完成。</li></ul>
+<hr>
+<h2>四、Phase 1 — 优化训练系统：算法 × 微架构 Co-Design</h2>
+<p>在固定工具阶段（<code>Global #1–#16</code>），Agent 通过常规 <code>nsys</code> 与 Torch Profiler 快速定位了通信冗余、并行负载不均与显性 Kernel 瓶颈，完成了四组高杠杆跨层 Co-Design（将 8×H800 稳态吞吐从 <code>3,894.6</code> 推至 <code>6,500.0 tok/s/GPU</code>，<code>+66.9%</code>；图 3）：</p>
+<figure class="blog-figure"><img src="assets/zh/fig3_codesign_mechanisms.png" alt="训练端 Co-Design 核心机制双联图" loading="lazy" onclick="openLightbox(this)"><figcaption>图 3｜Phase 1 核心 Co-Design 机制。(a) MoE <code>EP=8</code> 利用无放回超几何精确期望（理论 <code>5.295</code> vs 实测 <code>5.299</code> Rank）做 <code>uint32</code> 位图去重 + 1×128 内联 FP8 + <code>A_idx</code> 间接寻址免展开分组矩阵乘，将 NVLink 流量压至基线的 34%；(b) GDN 利用代数交换律将 <code>z</code> 留在 CP 本地（叠加 FP8 使 <code>cp→hp</code> 载荷 -64.8%），配合 1024-Token Striped-Zigzag 将 256K 因果负载不均从 <code>2.14×</code> 压平至 <code>1.04×</code>。</figcaption></figure>
+<ul><li><strong>MoE EP 位图去重 + <code>A_idx</code> 免展开 GEMM + 内联 FP8（累计 <code>+16.4%</code>）</strong>：针对 <code>E=256, EP=8, top-8</code>（每卡 32 专家），Top-8 选 8 个互不相同专家，均匀无放回超几何精确期望为： $$\mathbb{E}[D] = 8 \left(1 - \frac{\binom{224}{8}}{\binom{256}{8}}\right) = \mathbf{5.295}$$ 真实去重行数  T3  反推每 token 目标 Rank 数为 $8 \times \frac{173.6}{262.1} = \mathbf{5.299}$（误差仅 <strong><code>0.08%</code></strong>）。叠加发送端 <code>uint32</code> 位图去重（<code>+9.31%</code>，<code>-2.48 s/step</code>，<code>-6.17 GiB</code>）、SonicMoE / QuACK 的 <code>A_idx</code> 间接寻址免展开分组矩阵乘（<code>+3.13%</code>）以及内联 1×128 Blockwise FP8 打包（<code>+3.23%</code>），将 MoE NVLink 流量压至原版的 <strong>~34%</strong>。</li><li><strong>GDN <code>Z-Local</code> 交换律 + FP8 压缩（<code>+4.57%</code>）</strong>：利用 <code>out_norm.weight</code> 跨 head 共享（<code>shape=(128,)</code>）且门控逐元素独立的恒等式，将 33.2% 宽度的 <code>z</code> 留在 CP 本地、后移 <code>gated_rms_norm</code>，叠加 1×128 头对齐 FP8 将 <code>cp→hp</code> 通信载荷压降 <strong>64.8%</strong>（<code>3088B → 1088B</code>），省去 720 次/步核启动。</li><li><strong><code>TP1×CP8</code> + 1024-Token Striped-Zigzag（<code>+2.89%</code> + <code>+3.96%</code>）</strong>：切掉 <code>TP=2</code> Sequence Parallel 后，256K <code>first_fit</code> 打包数据导致跨 rank 因果负载不均飙升至 <strong>2.14×（最坏 2.63×）</strong>；对齐 <code>QSAIndexer</code> 粒度的 1024-token 锯齿条带切分（零 per-doc <code>2*CP</code> padding，Triton 置换核达 <strong>2.90 TB/s HBM3</strong>）将不均度压平至 <strong>1.04×</strong>。</li><li><strong>稀疏/线性核心算子重写</strong>：零同步 Triton Counting-Sort 倒排 CSR（<code>+4.03%</code>）；LPT 变长文档 CTA 调度 + 修复上游 FLA <code>chunk_gated_delta_rule_bwd_dhu</code> 意外退化为 TF32/FP32 matmul 的 Bug（单核 <code>1.49×</code>，整机 <code>+4.51%</code>）。</li></ul>
+<hr>
+<h2>五、Phase 2 — Agent 自主提升自身的优化能力（核心实证）</h2>
+<p>Phase 1 结束后，显性热点已基本收敛，传统火焰图不再能指出下一笔高收益改动。进入 Phase 2（<code>Global #17–#36</code>），Agent 开始围绕 <code>nemo-profiler-rsi</code> <strong>自主构建、修正并复用自己的执行图诊断工具集</strong>。</p>
+<h3>5.1 能力演进全表：18 个执行图 Pass 如何一步步长出来</h3>
+<p>对 Agent 而言，Profiler 不是给人看的视觉火焰图，而是<strong>确定性、可组合、可仿真的结构化 API</strong>。<code>nemo-profiler-rsi</code> 最终沉淀的 18 项执行图分析能力由三类组件构成：<strong>核心诊断 Pass</strong>（关键路径、通信重叠、主机提交停顿、设备同步序列化、DMA 拷贝窗口、单核热点、同步排空气泡、跨版本差分等）、<strong>What-If 仿真原语</strong>（<code>scale_kernel_pattern</code>、<code>hide_comm_or_memcpy</code>、<code>equalize_group</code> 等）与<strong>多卡归因底座</strong>（时钟对齐、集合通信 rendezvous 拆解、Fail-Closed <code>(rank, device_id)</code> 隔离）。从轨迹库中，我们完整还原了 <code>Global #17–#36</code> 的能力生长链条：</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Global Iter</th><th style="text-align:left">自主新增/修正的诊断能力</th><th style="text-align:left">原有工具的局限</th><th style="text-align:left">支撑的训练优化与收益</th><th style="text-align:left">后续跨迭代/跨 Worker 复用证据</th></tr></thead><tbody><tr><td style="text-align:left"><strong>#17</strong></td><td style="text-align:left">轻量执行图核心 IR + <code>critical_path</code>、<code>comm_overlap</code>、<code>host_submission_stalls</code></td><td style="text-align:left">原始火焰图无法自动拆解关键路径与通信重叠</td><td style="text-align:left">初始执行图基建落地（<code>+0.92%</code>）</td><td style="text-align:left"><code>critical_path</code> / <code>comm_overlap</code> 被 <code>#18/#20/#22/#23/#26</code> 与 Brain 反复调用</td></tr><tr><td style="text-align:left"><strong>#18–#20</strong></td><td style="text-align:left"><code>device_sync_serialization</code> + <strong>Fail-Closed <code>(rank, device_id)</code> 多卡归因</strong></td><td style="text-align:left">多卡同进程下未按设备隔离导致归因失真（<code>#18/#19</code> 被 <code>@gate</code> 否决）</td><td style="text-align:left">消除跨流 <code>cudaDeviceSynchronize</code> 与拷贝环缓冲停顿（<code>+2.53%</code>）</td><td style="text-align:left"><code>device_sync_serialization</code> 后续被 <code>#23/#26</code> 与 Brain 复用</td></tr><tr><td style="text-align:left"><strong>#21–#22</strong></td><td style="text-align:left">多 Rank Chrome Trace 时钟对齐（<code>calibrate_shared_clock</code>）+ Kineto <code>record_param_comms</code> 集合通信拆解（rendezvous stall vs body）</td><td style="text-align:left">无法区分集合通信中“等对端”与“真实传输”</td><td style="text-align:left">跨卡通信重叠与调度优化（<code>+2.34%</code>、<code>+2.46%</code>）</td><td style="text-align:left">成为后续全部多机执行图分析的底座</td></tr><tr><td style="text-align:left"><strong>#23</strong></td><td style="text-align:left">线程级最内层 CPU→GPU 归因 + <strong><code>compare_observations</code>（跨版本结构化差分）</strong></td><td style="text-align:left">无法自动量化两版 Trace 的精确增减项</td><td style="text-align:left">细粒度 CPU 提交归因优化（<code>+0.94%</code>）</td><td style="text-align:left"><strong>含创建当轮共 6 轮（后续 5 轮 <code>#24–#28</code> 连续复用）</strong></td></tr><tr><td style="text-align:left"><strong>#24–#26</strong></td><td style="text-align:left"><strong><code>dma_window_analysis</code></strong>（修正单 FIFO Head-of-Line 就绪时间 <code>ready_us = max(host_launch_us, prev_same_stream_end_us)</code>）</td><td style="text-align:left">粗粒度视角无法区分双拷贝引擎并发与单队列阻塞</td><td style="text-align:left">消除 <code>+16.4 GiB</code> FP32 梯度拷贝峰值，Muon 动量拷贝 <strong><code>2,622 → 91</code> 次 3D Batch-Slab</strong>（<code>+1.55%</code>）</td><td style="text-align:left">供 <code>#26</code> 与 Brain 复验拷贝队列瓶颈</td></tr><tr><td style="text-align:left"><strong>#27</strong></td><td style="text-align:left"><strong><code>kernel_hotspot_summary</code> + Copy-on-Write <code>scale_kernel_pattern</code> What-If 仿真</strong></td><td style="text-align:left">缺少全模型单核占比排名与模式级加速仿真</td><td style="text-align:left">定位 <code>#1</code> 单核并清零 <strong><code>110 B/thread</code> 寄存器溢出</strong>（<code>+5.35%</code>，16×H800）</td><td style="text-align:left">立即被 <strong><code>#28</code> 跨 Worker 复用并加固单测</strong></td></tr><tr><td style="text-align:left"><strong>#28</strong></td><td style="text-align:left"><strong><code>sync_bubble_analysis</code></strong>（强制不变量 $0 \le \text{sync\_bubble} \le \text{sync\_drain\_bubble} \le \text{gpu\_idle}$）</td><td style="text-align:left">无法量化隐性主机同步引发的 GPU 排空气泡</td><td style="text-align:left">量化 <code>348.38 ms</code> 排空气泡（QSA Indexer <code>534.8 ms</code> / 929 次 <code>.item()</code>），落地零同步分块 + 4-Bank SMEM Radix TopK（<code>+2.97%</code>，16×H800）</td><td style="text-align:left">接入 <code>observe()</code> / <code>compare_observations()</code> / <code>cli.py</code></td></tr><tr><td style="text-align:left"><strong>#29–#36</strong></td><td style="text-align:left">复用完整 18-Pass 执行图（<code>hide_comm_or_memcpy</code> 等）+ 自建微基准与回归单测</td><td style="text-align:left">严守禁止 FP8 LM-Head 红线下的剩余显存与算子开销</td><td style="text-align:left">MoE 重算旁路（<code>+3.60%</code>）、1-Pass 纯 BF16 LM-Head（<code>+3.21%</code>）、融合 PLE 卷积释放 <code>3.26 GiB</code> 反哺 Muon H2D（<code>+3.29%</code>）</td><td style="text-align:left">全部 8 轮均复用既有 Profiler 与自建单测/微基准</td></tr></tbody></table></div>
+<h3>5.2 真实的跨 Worker 工具复用轨迹：<code>#27 → #28</code> 接力实录</h3>
+<p>比静态汇总表更有说服力的，是轨迹库中真实记录的 <strong>Agent A (<code>#17–#23</code>) → B (<code>#24–#26</code>) → C (<code>#27</code>) → D (<code>#28</code>) 递归接力</strong>。下面对比 <code>#27</code> 与 <code>#28</code> 两个独立上下文窗口的真实交接：</p>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">维度</th><th style="text-align:left">Global <code>#27</code>（Worker C）</th><th style="text-align:left">Global <code>#28</code>（Worker D，全新上下文窗口）</th></tr></thead><tbody><tr><td style="text-align:left"><strong>继承的既有工具</strong></td><td style="text-align:left"><code>compare_observations</code>、<code>hide_comm_or_memcpy</code></td><td style="text-align:left"><code>compare_observations</code> + <code>#27</code> 刚合入的 <code>kernel_hotspot_summary</code></td></tr><tr><td style="text-align:left"><strong>发现的观测盲区</strong></td><td style="text-align:left">缺少全模型单核排名与模式级加速仿真</td><td style="text-align:left">无法量化隐性主机 <code>.item()</code> 同步引发的 GPU 排空气泡</td></tr><tr><td style="text-align:left"><strong>新增/加固的工具</strong></td><td style="text-align:left">构建 <code>kernel_hotspot_summary</code> + <code>scale_kernel_pattern</code></td><td style="text-align:left">构建 <code>sync_bubble_analysis</code> 并为 <code>kernel_hotspot_summary</code> 补齐跨卡去重单测</td></tr><tr><td style="text-align:left"><strong>定位的性能瓶颈</strong></td><td style="text-align:left"><code>_gqa_bwd_dkv</code> <code>110 B/thread</code> 寄存器溢出</td><td style="text-align:left">QSA Indexer <code>929</code> 次 <code>.item()</code> 同步（<code>348.38 ms</code> 排空气泡）</td></tr><tr><td style="text-align:left"><strong>真卡端到端收益</strong></td><td style="text-align:left"><strong><code>+5.35%</code></strong>（16×H800）</td><td style="text-align:left"><strong><code>+2.97%</code></strong>（16×H800）</td></tr></tbody></table></div>
+<p>在 <code>Global #28</code> 轨迹（脱敏摘录）中，全新启动的 Worker 没有继承前序对话上下文，而是直接通过代码库与协作板完成了“发现工具 → 复用并加固 → 继续扩写”的完整闭环：</p>
+<pre class="code-block"><code class="lang-text">[Turn 3]   run_command: git log -n 5 --oneline &amp;&amp; ls -la third_party/nemo-profiler-rsi/src/profiler_rsi/
+           -&gt; 发现 #27 合入的 kernel_hotspot_summary 与 #23 的 compare_observations
+[Turn 151] edit_file: passes.py / __init__.py
+           -&gt; 扩展 _build_operation_ir_from_kernels 保留 host_tid，采集 stream_sync_events_us；
+              新增只读 passes.sync_bubble_analysis() 并接入 observe() / compare_observations() / cli.py
+[Turn 152] edit_file: tests/test_mgraph.py
+           -&gt; 为 #27 留下的 kernel_hotspot_summary 补齐 (rank, kernel_id) 去重与跨卡关键路径归属单测
+[Turn 197] 实测输出：在真实 trace 上自动识别 348.38 ms 同步排空气泡（含 QSA .item() 等 ~113 ms）；
+           profiler 单测 34/34 passed，QSA kernel 单测 5/5 passed -&gt; 发布 @referee ready (+2.97% KEEP)</code></pre>
+<h3>5.3 核心案例深潜：Global Iter <code>#27</code> 如何用自造工具清零 <code>110 B/thread</code> 寄存器溢出</h3>
+<figure class="blog-figure"><img src="assets/zh/fig5_qsa_110b_spill_case.png" alt="Global Iter #27 QSA 110B 寄存器溢出完整发现、优化与验证" loading="lazy" onclick="openLightbox(this)"><figcaption>图 4｜Global Iter <code>#27</code>（<code>_gqa_bwd_dkv_superblk_fast_kernel</code> 110 B/thread 寄存器溢出）三段式实证。(a) 自建 <code>kernel_hotspot_summary</code> 锁定全模型 <code>#1</code> 单核占累计 GPU 核耗时 <code>13.34%</code>（<code>2,786 ms/iter</code>，对应 10 层 QSA × 4 microbatch = 40 次调用），首次“大 Tile”假设反慢 <code>0.43×</code>；(b) 检查 Triton 编译元数据定位 <code>regs=255, spills=110 B/thread</code>，两段最小活跃区间重排压至 <code>0 Spill / regs=225</code>（单卡单层微基准 <code>61.6 → 38.5 ms</code>）；(c) 三种索引分布下的单核提速与简化 Amdahl 事后估算区间（<code>4.95%–5.47%</code>）精准包络 16×H800 真卡实测（<code>+5.35%</code>）。</figcaption></figure>
+<ol><li><strong>新 Pass 锁定 <code>#1</code> 单核</strong>：<code>kernel_hotspot_summary</code> 标出 <code>_gqa_bwd_dkv_superblk_fast_kernel</code> 在 16×H800 整步 Trace 中（40 次反向调用）累计耗时 <strong><code>2,786.2 ms/iter</code></strong>（均 <code>~69.7 ms/call</code>），占全部 GPU 核耗时 <strong><code>13.34%</code></strong>（单卡隔离微基准测得原始单层耗时为 <code>61.63 ms/layer</code>，两者相差约 13% 源于多机整步运行时的并发调度与显存竞争环境差异）。</li><li><strong>直觉失败 → 编译器元数据抓真因</strong>：Agent 首次尝试增大 Tile 尺寸反慢 <strong><code>0.43×</code></strong>；它转而检查 Triton 编译元数据，发现内循环同时保活 <code>pair_valid</code>、<code>q_tile</code>、<code>do_tile</code>、<code>lse_m</code>、<code>delta_m</code> 与 FP32 <code>p/ds</code>，触发了 <strong><code>regs = 255, spills = 110 bytes/thread</code></strong> 的局部内存溢出（<code>STL/LDL</code>）。</li><li><strong>两段最小活跃区间重排</strong>：将内循环拆为 Stage 1（算完 <code>Q/S/P</code> 立即释放掩码与 <code>lse_m/s</code>）与 Stage 2（FP32 <code>tl.where(p != 0.0, ...)</code> 防 NaN 泄漏并尽早累加 <code>dV/dK</code>），配合 L2 驱逐提示，将寄存器压至 <strong><code>regs: 255 → 225, spills: 110 → 6 → 0</code></strong>（2 CTAs/SM 零溢出），单卡单层微基准从 <code>61.63 ms → 38.50 ms</code>。</li><li><strong>事后 Amdahl 估算 vs 真卡实测</strong>（基于 <code>13.34%</code> 累计核耗时占比的事后估算，非 What-If 引擎事前预测）：在 Sink-heavy（<code>1.547×</code>）、Random（<code>1.605×</code>）与 Clustered（<code>1.636×</code>）三种分布下，Amdahl 估算区间为 <strong><code>+4.95%</code>–<code>+5.47%</code></strong>，真实 16×H800 端到端实测为 <strong><code>+5.35%</code></strong>。</li></ol>
+<h3>5.4 Profiler 之外的能力沉淀与「可执行记忆（Executable Memory）」</h3>
+<p>检查 Phase 2 的 70 条轨迹，Agent 自主演进的能力并不止于 Profiler：</p>
+<ul><li><strong>自建回归测试护栏</strong>：共有 <strong>35 条轨迹</strong> 自主编写或执行了 <code>pytest</code> 单测（涵盖执行图数学不变量、AST 静态导入防回退检查、以及 17 组 <code>CP=1</code> vs <code>CP=4</code> 位等价测试）；</li><li><strong>自建隔离微基准</strong>：共有 <strong>20 条轨迹</strong> 主动构建了独立单卡微基准（<code>bench_*.py</code>），在提交多机 Referee 前先在秒级反馈环中验证 Kernel 假设（如 <code>110B Spill</code> 的 3 种索引分布压测）。</li><li><strong>What-If 仿真的作用与局限</strong>：Copy-on-Write 仿真（<code>scale_kernel_pattern</code>、<code>hide_comm_or_memcpy</code>）擅长给出关键路径收益上界，但尚未建模共享 PCIe 带宽竞争，因此仍需真卡 Referee 兜底。</li></ul>
+<blockquote><p><strong>可执行记忆（Executable Memory）</strong>：回看这 36 次迭代，跨轮积累下来最有价值的资产并不是自然语言总结，而是<strong>可执行知识</strong>——一个 Profiler Pass 编码了“如何诊断某类瓶颈”，一个微基准编码了“如何隔离验证某个假设”，一条回归单测编码了“前人踩过哪类归因或精度坑”。即使后继 Agent 运行在全新的上下文窗口中，也能通过直接调用这些可执行程序，继承前序 Agent 获得的工程能力。</p></blockquote>
+<hr>
+<h2>六、89 条 Agent 轨迹教会了我们什么？</h2>
+<h3>6.1 单机 8×H800 真实权重主结果</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">阶段（单机 8×H800 · 真实权重 · 256K）</th><th style="text-align:right">步耗时 Mean ± step-std (P95)</th><th style="text-align:right">稳态吞吐 (<code>tok/s/GPU</code>)</th><th style="text-align:right">MFU (<code>21.39 GFLOPs/tok</code>)</th><th style="text-align:left">200-Step Loss Parity（vs Phase 1）</th><th style="text-align:left">200-Step 梯度范数差（绝对值 / 相对值）</th></tr></thead><tbody><tr><td style="text-align:left"><strong>初始 8 卡基线</strong>（历史测量 Exp 8a）</td><td style="text-align:right"><code>~33.7 s</code>（峰值 <code>32.58 s</code>）</td><td style="text-align:right"><code>3,894.6</code>（峰值 <code>4,022.8</code>）</td><td style="text-align:right"><strong><code>8.42%</code></strong>（峰值 <code>8.70%</code>）</td><td style="text-align:left">—（需补 200-step 直接对拍）</td><td style="text-align:left">—</td></tr><tr><td style="text-align:left"><strong>Phase 1：优化训练系统</strong>（200-step, <code>n=188</code>）</td><td style="text-align:right"><code>20,176.3 ± 491.8 ms</code>（P95 <code>21.01 s</code>）</td><td style="text-align:right"><code>6,500.0</code>（中位 <code>6,529.8</code>）</td><td style="text-align:right"><strong><code>14.06%</code></strong>（<code>+66.9%</code>）</td><td style="text-align:left">Reference</td><td style="text-align:left">Reference</td></tr><tr><td style="text-align:left"><strong>↳ Phase 2a 中间检查点</strong>（200-step, <code>n=188</code>）</td><td style="text-align:right"><code>17,131.6 ± 404.4 ms</code>（P95 <code>17.96 s</code>）</td><td style="text-align:right"><code>7,654.9</code>（<code>+17.8%</code>）</td><td style="text-align:right"><strong><code>16.56%</code></strong>（步时 <code>-15.1%</code>）</td><td style="text-align:left"><code>signed -0.000011</code> · <code>mean|dL|=0.000201</code> · <code>P95=0.000597</code> · <code>max=0.001420</code></td><td style="text-align:left"><code>0.0174</code> (<code>5.18%</code>)</td></tr><tr><td style="text-align:left"><strong>Phase 2：RSI 终版</strong>（200-step, <code>n=187</code>）</td><td style="text-align:right"><code>15,697.9 ± 390.8 ms</code>（P95 <code>16.54 s</code>）<br>5-step 净窗口 <code>15,291.6 ± 210.8 ms</code></td><td style="text-align:right"><strong><code>8,354.6</code></strong>（<strong>2.15×</strong>，vs P1 <strong><code>+28.5%</code></strong>）<br>5-step 均 <code>8,572</code> / 最佳单步 <strong><code>8,700</code></strong></td><td style="text-align:right"><strong><code>18.07%</code></strong>（<code>pmem=70.36 GB</code>）<br>最佳单步 <strong><code>18.82%</code></strong></td><td style="text-align:left"><code>signed -0.000048</code> · <code>mean|dL|=0.000207</code> · <code>P95=0.000585</code> · <code>max=0.001156</code></td><td style="text-align:left"><code>0.0167</code> (<code>4.88%</code>)</td></tr></tbody></table></div>
+<h3>6.2 89 条轨迹角色与结果分布</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">阶段</th><th style="text-align:right">总轨迹</th><th style="text-align:left">Worker（Bootstrap / 优化迭代）</th><th style="text-align:right">KEEP（保留率）</th><th style="text-align:right">DISCARD（含 VETO）</th><th style="text-align:right">CRASH</th><th style="text-align:right"><code>@gate</code> 轨迹（<code>RETRY_FAIL</code>）</th><th style="text-align:right">Brain</th><th style="text-align:right">交互轮次</th></tr></thead><tbody><tr><td style="text-align:left"><strong>Phase 1：优化训练系统</strong></td><td style="text-align:right">19</td><td style="text-align:left">19 (3 / 16)</td><td style="text-align:right">14 (<strong>87.5%</strong>)</td><td style="text-align:right">0 (0)</td><td style="text-align:right">2</td><td style="text-align:right">0 (0)</td><td style="text-align:right">0</td><td style="text-align:right">1,926</td></tr><tr><td style="text-align:left"><strong>Phase 2：RSI 工具与系统共进</strong></td><td style="text-align:right">70</td><td style="text-align:left">24 (4 / 20)</td><td style="text-align:right">12 (<strong>60.0%</strong>)</td><td style="text-align:right">6 (3)</td><td style="text-align:right">2</td><td style="text-align:right">44 (24)</td><td style="text-align:right">2</td><td style="text-align:right">4,531</td></tr><tr><td style="text-align:left"><em>↳ 其中 Campaign 2a / 2b</em></td><td style="text-align:right"><em>51 / 19</em></td><td style="text-align:left"><em>14 (2/12) / 10 (2/8)</em></td><td style="text-align:right"><em>8 / 4</em></td><td style="text-align:right"><em>3 (3) / 3 (0)</em></td><td style="text-align:right"><em>1 / 1</em></td><td style="text-align:right"><em>36 (19) / 8 (5)</em></td><td style="text-align:right"><em>1 / 1</em></td><td style="text-align:right"><em>2,991 / 1,540</em></td></tr><tr><td style="text-align:left"><strong>合计</strong></td><td style="text-align:right"><strong>89</strong></td><td style="text-align:left"><strong>43 (7 / 36)</strong></td><td style="text-align:right"><strong>26 (72.2%)</strong></td><td style="text-align:right"><strong>6 (3)</strong></td><td style="text-align:right"><strong>4</strong></td><td style="text-align:right"><strong>44 (24)</strong></td><td style="text-align:right"><strong>2</strong></td><td style="text-align:right"><strong>6,457</strong></td></tr></tbody></table></div>
+<h3>6.3 当优化 Agent 与审查 Agent 都会出错时</h3>
+<figure class="blog-figure"><img src="assets/zh/fig4_guardrails_real_parity.png" alt="真实权重 200-Step 对拍与逐层探针验证" loading="lazy" onclick="openLightbox(this)"><figcaption>图 5｜生产级护栏实证。(a) Phase 2a 与 Phase 1 的 200-step 真实预训练权重 Loss 对拍（完全同 token 序列），<code>mean |dL| = 0.000201</code>；(b) 随机初始化烟测（<code>loss≈12.52</code>）全绿时，真实权重（<code>loss≈0.800</code>）+ 逐层探针在 Step 1 检出 <code>dL = +0.01823</code> 并隔离到单个异常层，修复后降至 <code>+0.000039</code>。</figcaption></figure>
+<ol><li><strong>三类高频优化失败模式</strong>： - <em>显存/PCIe 带宽零和墙</em>：36 层 Activation Offload 因 PCIe D2H 带宽不足导致吞吐反跌近 40%；Phase 2 中激进提前 Muon PCIe 预取省了 <code>59.6 ms</code> 优化器时间，却把反向拖慢 <code>541 ms</code>，实测立即回滚； - <em>局部提速反噬全局局部性</em>：QSA Indexer 用 warp-atomic 无序发射 <code>selected_blocks</code> 微基准更快，却打碎了下游 CSR 超级块与 L2 局部性； - <em>工具归因失真</em>：<code>@gate</code> 连续两次否决 <code>+3.2%</code> 的提交（<code>[BRAIN_VETO]</code>），正是因为多卡同进程下未按 <code>(rank, device_id)</code> fail-closed 隔离。</li><li><strong>审查 Agent 自身也会失效</strong>：Phase 2 的 44 条无头 <code>@gate</code> 轨迹中有 <strong>24 条触发 <code>RETRY_FAIL</code>（54.5%）</strong>（240s 超时、轮次截断或无头权限限制）；<code>Global #36</code> 甚至因门禁主脑与旁路同时不可用而落为 <strong><code>[UNAUDITED_KEEP]</code></strong>。这说明仅靠自动审查无法闭环，必须将 <em>Performance KEEP</em> 与 <em>Numerically Verified / Audited</em> 分开记录。</li><li><strong>真实权重 200-Step 对拍 + 逐层数值探针作为最终兜底（图 5b）</strong>：随机初始化烟测（<code>loss ≈ 12.52</code>）对低幅数值偏差几乎不敏感；切换至真实预训练权重（<code>loss ≈ 0.800</code>）后，系统在 Step 1 即检出一次被随机初始化掩盖的偏移（<code>dL = +0.018230</code>），通过逐层探针（GDN Layer 0–2 误差 <code>0.000%</code>、首次分叉出现在 Layer 3 的 <code>0.214%</code>）快速定位到 <code>qsa_cp.py</code> 在 <code>striped_zigzag</code> CP=8 下的 RoPE 静态引用问题并补齐同类单测，修复后 200-step 对拍达到 <code>mean |dL| = 0.000207</code>。</li></ol>
+<hr>
+<h2>七、局限性与结论</h2>
+<h3>局限性</h3>
+<ol><li><strong>Self-Tooling 受控因果消融</strong>：现有轨迹证明了 Agent 自主扩展工具、跨 Worker 复用并发现了常规火焰图遗漏的瓶颈，但量化 Self-Tooling 的独立因果增益仍需在固定预算下做 <code>标准 Profiler</code> vs <code>固定执行图</code> vs <code>自主扩展 Pass</code> 的受控对照实验。</li><li><strong>跨任务工具迁移</strong>：将 Qwen4 沉淀的 18 个执行图 Pass 迁移到新模型架构或并行配置上，验证工具积累能否直接降低下一个任务的优化成本。</li><li><strong>更细粒度的数值噪声基线与多机 Scaling</strong>：补齐 Baseline 200-step 直接对拍、Baseline A vs Baseline B 自然非确定性噪声基线、单步同 batch 逐模块梯度余弦相似度，以及 8/16/32 卡扩展效率表。</li></ol>
+<h3>结论</h3>
+<p>在 Qwen4-35B-A3B 的 256K 上下文训练任务中，我们通过 89 条 Agent 轨迹与 36 次优化迭代，将单机 8×H800 真实权重稳态吞吐从 <strong><code>3,894.6</code> 提升至 <code>8,354.6 tok/s/GPU</code>（2.15×，最佳单步 <code>8,700</code>）</strong>。</p>
+<p>更重要的是，这组实验在真实 AI Infra 生产代码库上展示了系统层面递归自我改进（RSI）的可行路径：在不改变底层语言模型权重的前提下，Agent 在优化过程中持续构建、验证并跨上下文窗口复用诊断 Pass、微基准与回归单测，把历史工程经验沉淀为可执行能力。</p>
+<p><strong>普通优化 Agent 留下了一套更快的训练系统；而具备自我改进能力的 Agent，还可以为下一次优化留下更好的工具。</strong></p>
+<hr>
+<h2>附录（Appendix）</h2>
+<h3>A. FLOPs 估算口径（<code>21.39 GFLOPs/tok</code>）</h3>
+<p>早期 Megatron-Bridge 沿用 BSHD 单文档假设（将每条 256K packed 样本按完整 $256\text{K}^2$ 算全稠密 Attention），且未对 30 层线性 GDN 与 10 层稀疏 QSA 分层核算，导致单 token 计算量被虚算为 <code>50.27 GFLOPs/tok</code>（虚高 2.35×）。统一 Megatron-LM 的 THD 路径改为按 <code>cu_seqlens</code> 对每篇真实子文档求 $\sum_i L_i^2$（剔除 padding）并按 Hybrid 实际层类型核算，单 token 真实计算量为 <strong><code>21.39 GFLOPs/tok</code></strong>（与 3B 激活参数的 $6N \approx 18$ + 稀疏/线性注意力开销吻合）。</p>
+<h3>B. 精度策略表（Precision Policy）</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">路径</th><th style="text-align:left">最终精度策略</th><th style="text-align:left">说明</th></tr></thead><tbody><tr><td style="text-align:left"><strong>LM-Head 与 Cross-Entropy</strong></td><td style="text-align:left"><strong>纯 BF16 计算 + FP32 原地 Wgrad 累加</strong></td><td style="text-align:left">明确禁止 FP8 LM-Head，词表投影零精度妥协</td></tr><tr><td style="text-align:left"><strong>Attention（QSA / GDN Core）与 Norm</strong></td><td style="text-align:left"><strong>BF16 输入 + FP32 Softmax / 状态累加</strong></td><td style="text-align:left">严格对齐参考实现</td></tr><tr><td style="text-align:left"><strong>大稠密投影层（GDN/QSA 线性层）</strong></td><td style="text-align:left"><strong>Opt-in 延迟 amax FP8（<code>cos ≥ 0.9992</code>）</strong></td><td style="text-align:left">可通过开关随时切回纯 BF16</td></tr><tr><td style="text-align:left"><strong>MoE &amp; GDN All-to-All 通信</strong></td><td style="text-align:left"><strong>1×128 Blockwise FP8 E4M3（<code>beta/alpha</code> 保持 BF16）</strong></td><td style="text-align:left">仅压缩跨卡通信载荷，接收端解包还原</td></tr><tr><td style="text-align:left"><strong>梯度累加与优化器状态（Muon）</strong></td><td style="text-align:left"><strong>FP32 Master Weights + FP32 累加</strong></td><td style="text-align:left">200-step 实权对拍 <code>mean |dL| = 0.000207</code>，<code>dGN = 4.88%</code>（逐步相对差均值 $\frac{1}{200}\sum_t \frac{\lvert GN_{\text{opt}}(t)-GN_{\text{ref}}(t)\rvert}{GN_{\text{ref}}(t)}$）</td></tr></tbody></table></div>
+<h3>C. 实验版本与验证状态映射（Artifact Mapping）</h3>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">版本代号</th><th style="text-align:left">对应阶段</th><th style="text-align:right">8×H800 稳态吞吐 (<code>tok/s/GPU</code>)</th><th style="text-align:left">200-Step 实权对拍</th><th style="text-align:left">独立审查状态</th></tr></thead><tbody><tr><td style="text-align:left"><code>v0_base</code></td><td style="text-align:left">初始人工调优基线（Exp 8a，历史测量）</td><td style="text-align:right"><code>3,894.6</code></td><td style="text-align:left">待补 200-step</td><td style="text-align:left">—</td></tr><tr><td style="text-align:left"><code>v1_phase1</code></td><td style="text-align:left">Phase 1 收口版（固定工具）</td><td style="text-align:right"><code>6,500.0</code></td><td style="text-align:left">Reference</td><td style="text-align:left">Performance KEEP</td></tr><tr><td style="text-align:left"><code>v2_phase2a</code></td><td style="text-align:left">Phase 2a 中间检查点（执行图 + <code>@gate</code>）</td><td style="text-align:right"><code>7,654.9</code></td><td style="text-align:left"><code>mean |dL| = 0.000201</code></td><td style="text-align:left">Audited &amp; Reproduced</td></tr><tr><td style="text-align:left"><code>v3_phase2_final</code></td><td style="text-align:left">Phase 2 终版（18-Pass 复用 + 纯 BF16 LM-Head）</td><td style="text-align:right"><code>8,354.6</code>（5-step 均 <code>8,572</code> / 最佳 <code>8,700</code>）</td><td style="text-align:left"><code>mean |dL| = 0.000207</code>（Numerically Verified + 回归单测通过）</td><td style="text-align:left"><code>#36</code> 因门禁不可用记为 <code>UNAUDITED_KEEP</code>（未事后补审，仅完成数值验证）</td></tr></tbody></table></div></article>
+    </section>
+
+    <footer class="footer">
+      <div>© 2026 Bo Ke · Published on GitHub Pages</div>
+      <div>
+        <a href="https://github.com/bo-ke/nemo-profiler-rsi" target="_blank" rel="noopener">Profiler</a> ·
+        <a href="https://github.com/bo-ke/qwen4-megatron-turbo" target="_blank" rel="noopener">Training Plugin</a> ·
+        <a href="https://github.com/bo-ke/llm-internal-medicine" target="_blank" rel="noopener">Probes</a>
+      </div>
+    </footer>
+  </main>
+
+  <div id="lightbox" onclick="closeLightbox()">
+    <img id="lightbox-img" src="" alt="">
+  </div>
+
+  <script>
+    function setLang(lang) {
+      const isZh = lang === 'zh';
+      document.getElementById('view-en').classList.toggle('hidden', isZh);
+      document.getElementById('view-zh').classList.toggle('hidden', !isZh);
+      document.getElementById('btn-en').classList.toggle('active', !isZh);
+      document.getElementById('btn-zh').classList.toggle('active', isZh);
+      document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+      const url = new URL(window.location);
+      url.searchParams.set('lang', lang);
+      window.history.replaceState({}, '', url);
+    }
+    (function initLang() {
+      const p = new URLSearchParams(window.location.search).get('lang');
+      if (p === 'zh') setLang('zh');
+    })();
+    function openLightbox(img) {
+      document.getElementById('lightbox-img').src = img.src;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+    window.addEventListener('scroll', () => {
+      const doc = document.documentElement;
+      const pct = (doc.scrollTop / Math.max(1, doc.scrollHeight - doc.clientHeight)) * 100;
+      document.getElementById('progress-bar').style.width = pct + '%';
+    });
+  </script>
+</body>
+</html>
