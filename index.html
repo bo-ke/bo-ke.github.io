@@ -1,191 +1,326 @@
 <!DOCTYPE html>
-<html lang="en-us"><head>
-  <meta charset="utf-8">
-  <title>My New Hugo Site</title>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bo Ke — AI Systems, LLM Training Infra & Self-Improving Agents</title>
+  <meta name="description" content="Bo Ke's technical notes and open-source projects on AI Systems, large-scale LLM pretraining, MoE/long-context infrastructure, and Recursive Self-Improvement (RSI).">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --muted: #64748b;
+      --accent: #5b9400;
+      --accent-bright: #76b900;
+      --accent-soft: #f2f9e6;
+      --max-w: 820px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 16px;
+      line-height: 1.7;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: var(--max-w); margin: 0 auto; padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand {
+      font-weight: 700; font-size: 14.5px; color: var(--text); text-decoration: none;
+      letter-spacing: -0.01em;
+    }
+    .brand span { color: var(--accent); }
+    .nav-right { display: flex; align-items: center; gap: 14px; }
+    .nav-link {
+      font-size: 13.5px; font-weight: 500; color: var(--text-secondary); text-decoration: none;
+    }
+    .nav-link:hover { color: var(--accent); }
+    .lang-switch {
+      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 999px; padding: 3px; gap: 2px;
+    }
+    .lang-btn {
+      border: none; background: transparent; cursor: pointer;
+      padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      color: var(--muted); transition: all 0.15s ease;
+    }
+    .lang-btn.active { background: var(--text); color: #ffffff; }
+    .container {
+      max-width: var(--max-w); margin: 0 auto; padding: 56px 24px 88px;
+    }
+    .intro {
+      margin-bottom: 48px; padding-bottom: 32px; border-bottom: 1px solid var(--border);
+    }
+    .intro h1 {
+      font-family: 'Newsreader', 'Inter', "PingFang SC", serif;
+      font-size: clamp(32px, 5vw, 42px); font-weight: 600; line-height: 1.15;
+      letter-spacing: -0.02em; margin: 0 0 14px;
+    }
+    .intro p {
+      font-size: 16.5px; color: var(--text-secondary); margin: 0 0 18px; max-width: 680px;
+    }
+    .focus-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .focus-tag {
+      font-size: 12.5px; font-weight: 500; color: var(--accent); background: var(--accent-soft);
+      padding: 4px 10px; border-radius: 6px;
+    }
+    .section-title {
+      font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin: 0 0 18px;
+    }
+    .post-card {
+      display: block; text-decoration: none; color: inherit;
+      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+      background: #ffffff; margin-bottom: 44px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+    .post-card:hover {
+      border-color: var(--accent-bright);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      transform: translateY(-2px);
+    }
+    .post-thumb {
+      width: 100%; background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 16px 16px 12px;
+    }
+    .post-thumb img {
+      width: 100%; height: auto; display: block; border-radius: 6px;
+    }
+    .post-body { padding: 22px 24px 24px; }
+    .post-meta {
+      font-size: 13px; color: var(--muted); margin-bottom: 8px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    }
+    .post-badge {
+      font-size: 11.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .post-body h2 {
+      font-family: 'Newsreader', 'Inter', "PingFang SC", serif;
+      font-size: 25px; font-weight: 600; line-height: 1.25; margin: 0 0 6px; color: var(--text);
+    }
+    .post-subtitle {
+      font-size: 15.5px; font-weight: 500; color: var(--text-secondary); margin: 0 0 12px;
+    }
+    .post-excerpt {
+      font-size: 14.5px; color: var(--muted); margin: 0 0 16px; line-height: 1.65;
+    }
+    .post-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .read-link {
+      font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none;
+    }
+    .read-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .proj-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 14px;
+    }
+    .proj-card {
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 18px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface); text-decoration: none; color: inherit;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .proj-card:hover {
+      border-color: var(--accent-bright); background: #ffffff; transform: translateY(-1px);
+    }
+    .proj-name {
+      font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 600;
+      color: var(--text); margin-bottom: 6px;
+    }
+    .proj-desc {
+      font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; margin: 0 0 12px;
+    }
+    .proj-tag {
+      font-size: 12px; font-weight: 600; color: var(--accent);
+    }
+    .hidden { display: none; }
+    .footer {
+      margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--border);
+      font-size: 13.5px; color: var(--muted);
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .footer a { color: var(--text-secondary); text-decoration: none; }
+    .footer a:hover { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="https://bo-ke.github.io/">bo-ke <span>/ notes</span></a>
+      <div class="nav-right">
+        <a class="nav-link" href="https://github.com/bo-ke" target="_blank" rel="noopener">GitHub</a>
+        <div class="lang-switch" role="group" aria-label="Language switcher">
+          <button id="btn-en" class="lang-btn active" onclick="setLang('en')">English</button>
+          <button id="btn-zh" class="lang-btn" onclick="setLang('zh')">中文</button>
+        </div>
+      </div>
+    </div>
+  </header>
 
-  <!-- mobile responsive meta -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-  <meta name="description" content="">
-  
-  <meta name="generator" content="Hugo 0.79.1" />
+  <main class="container">
+    <!-- EN -->
+    <div id="view-en">
+      <section class="intro">
+        <h1>Bo Ke</h1>
+        <p>Working on AI Systems, large-scale LLM pretraining infrastructure, Hybrid MoE / long-context kernels, and systems-level Recursive Self-Improvement (RSI) for autonomous engineering agents.</p>
+        <div class="focus-tags">
+          <span class="focus-tag">AI Systems</span>
+          <span class="focus-tag">LLM Pretraining Infra</span>
+          <span class="focus-tag">MoE &amp; 256K Long Context</span>
+          <span class="focus-tag">Self-Improving Agents (RSI)</span>
+        </div>
+      </section>
 
-  <!-- plugins -->
-  
+      <div class="section-title">Featured Writing</div>
+      <div class="post-card">
+        <a href="when-agents-build-their-own-profilers/" style="text-decoration:none;color:inherit;display:block;">
+          <div class="post-thumb">
+            <img src="when-agents-build-their-own-profilers/assets/en/fig1_capability_evolution.png" alt="Evolution of agent capabilities and training throughput">
+          </div>
+        </a>
+        <div class="post-body">
+          <div class="post-meta">
+            <span class="post-badge">Featured · Dec 2026</span>
+            <span>89 trajectories · 36 iterations · 2.15× throughput</span>
+          </div>
+          <a href="when-agents-build-their-own-profilers/" style="text-decoration:none;color:inherit;">
+            <h2>When Agents Build Their Own Profilers</h2>
+            <div class="post-subtitle">Recursive Self-Improvement for LLM Training Optimization</div>
+          </a>
+          <p class="post-excerpt">Can AI agents recursively improve their own ability to optimize LLM training? We trace 89 agent trajectories on 256K-context Qwen4-35B-A3B training where agents extended their own Execution Graph profiler from 0 to 18 capabilities, reused passes across context windows, and lifted 8×H800 steady-state throughput by 2.15×.</p>
+          <div class="post-actions">
+            <a class="read-link" href="when-agents-build-their-own-profilers/">Read in English →</a>
+            <a class="read-link" href="when-agents-build-their-own-profilers/?lang=zh" style="color:var(--text-secondary);">阅读中文版 →</a>
+          </div>
+        </div>
+      </div>
 
-  <!-- Main Stylesheet -->
-  
-  <link rel="stylesheet" href="http://example.org/scss/style.min.css" media="screen">
+      <div class="section-title">Open-Source Projects</div>
+      <div class="proj-grid">
+        <a class="proj-card" href="https://github.com/bo-ke/nemo-profiler-rsi" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">nemo-profiler-rsi</div>
+            <p class="proj-desc">Programmable Execution Graph profiler, multi-rank alignment, 18 diagnostic passes, and copy-on-write what-if simulator built for autonomous training optimization.</p>
+          </div>
+          <div class="proj-tag">Profiler &amp; RSI →</div>
+        </a>
+        <a class="proj-card" href="https://github.com/bo-ke/qwen4-megatron-turbo" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">qwen4-megatron-turbo</div>
+            <p class="proj-desc">High-throughput Qwen4 / Hybrid-MoE 256K training plugin for Megatron-LM: QSA Triton, Striped-Zigzag CP, SonicMoE Dedup/FP8 All-to-All, Fast GDN, Chunked BF16 LM-Head, Async Muon.</p>
+          </div>
+          <div class="proj-tag">Training Infra →</div>
+        </a>
+        <a class="proj-card" href="https://github.com/bo-ke/llm-internal-medicine" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">llm-internal-medicine</div>
+            <p class="proj-desc">Layer-wise numerical probe and real-checkpoint parity monitoring toolbox for catching subtle precision and parallelism regressions in LLM training.</p>
+          </div>
+          <div class="proj-tag">Verification →</div>
+        </a>
+      </div>
+    </div>
 
-  <!--Favicon-->
-  <link rel="shortcut icon" href="http://example.org/images/favicon.png " type="image/x-icon">
-  <link rel="icon" href="http://example.org/images/favicon.png " type="image/x-icon">
+    <!-- ZH -->
+    <div id="view-zh" class="hidden">
+      <section class="intro">
+        <h1>Bo Ke</h1>
+        <p>关注 AI Systems、大规模 LLM 预训练基础设施、Hybrid MoE / 超长上下文底层算子，以及面向系统工程的递归自我改进（RSI）Agent。</p>
+        <div class="focus-tags">
+          <span class="focus-tag">AI Systems</span>
+          <span class="focus-tag">大模型预训练 Infra</span>
+          <span class="focus-tag">MoE &amp; 256K 超长上下文</span>
+          <span class="focus-tag">递归自我改进 Agent (RSI)</span>
+        </div>
+      </section>
 
-  <!-- google analitycs -->
+      <div class="section-title">精选文章</div>
+      <div class="post-card">
+        <a href="when-agents-build-their-own-profilers/?lang=zh" style="text-decoration:none;color:inherit;display:block;">
+          <div class="post-thumb">
+            <img src="when-agents-build-their-own-profilers/assets/zh/fig1_capability_evolution.png" alt="两阶段吞吐演进与 Agent 诊断能力成长">
+          </div>
+        </a>
+        <div class="post-body">
+          <div class="post-meta">
+            <span class="post-badge">精选 · 2026 年 12 月</span>
+            <span>89 条轨迹 · 36 次迭代 · 2.15× 稳态吞吐</span>
+          </div>
+          <a href="when-agents-build-their-own-profilers/?lang=zh" style="text-decoration:none;color:inherit;">
+            <h2>当 AI Agent 自己构建 Profiler</h2>
+            <div class="post-subtitle">面向大模型训练优化的递归自我改进（RSI）实证研究</div>
+          </a>
+          <p class="post-excerpt">普通优化 Agent 留下了一套更快的训练系统；而具备自我改进能力的 Agent，还可以为下一次优化留下更好的工具。本文完整复盘 256K Qwen4-35B-A3B 训练上的 89 条轨迹，展示 Agent 如何从 0 到 18 自主构建并跨窗口复用执行图诊断能力，实现单机 8×H800 2.15× 吞吐提升。</p>
+          <div class="post-actions">
+            <a class="read-link" href="when-agents-build-their-own-profilers/?lang=zh">阅读中文版 →</a>
+            <a class="read-link" href="when-agents-build-their-own-profilers/" style="color:var(--text-secondary);">Read in English →</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-title">开源项目</div>
+      <div class="proj-grid">
+        <a class="proj-card" href="https://github.com/bo-ke/nemo-profiler-rsi" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">nemo-profiler-rsi</div>
+            <p class="proj-desc">面向自主训练优化的可编程执行图 Profiler，内置多卡时钟对齐、18 项诊断 Pass 与 Copy-on-Write What-If 仿真器。</p>
+          </div>
+          <div class="proj-tag">Profiler &amp; RSI →</div>
+        </a>
+        <a class="proj-card" href="https://github.com/bo-ke/qwen4-megatron-turbo" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">qwen4-megatron-turbo</div>
+            <p class="proj-desc">Megatron-LM 高吞吐 Qwen4 / Hybrid-MoE 256K 训练加速插件：QSA Triton、Striped-Zigzag CP、SonicMoE 去重/FP8 通信、Fast GDN、分块 BF16 LM-Head、异步 Muon。</p>
+          </div>
+          <div class="proj-tag">训练加速 →</div>
+        </a>
+        <a class="proj-card" href="https://github.com/bo-ke/llm-internal-medicine" target="_blank" rel="noopener">
+          <div>
+            <div class="proj-name">llm-internal-medicine</div>
+            <p class="proj-desc">面向大模型训练的逐层数值探针与真实权重对拍监控工具箱，用于精准捕获细粒度精度与并行回归。</p>
+          </div>
+          <div class="proj-tag">精度护栏 →</div>
+        </a>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <div>© 2026 Bo Ke</div>
+      <div><a href="https://github.com/bo-ke" target="_blank" rel="noopener">github.com/bo-ke</a></div>
+    </footer>
+  </main>
+
   <script>
-    (function (i, s, o, g, r, a, m) {
-      i['GoogleAnalyticsObject'] = r;
-      i[r] = i[r] || function () {
-        (i[r].q = i[r].q || []).push(arguments)
-      }, i[r].l = 1 * new Date();
-      a = s.createElement(o),
-        m = s.getElementsByTagName(o)[0];
-      a.async = 1;
-      a.src = g;
-      m.parentNode.insertBefore(a, m)
-    })(window, document, 'script', '//www.google-analytics.com/analytics.js', 'ga');
-    ga('create', '', 'auto');
-    ga('send', 'pageview');
+    function setLang(lang) {
+      const isZh = lang === 'zh';
+      document.getElementById('view-en').classList.toggle('hidden', isZh);
+      document.getElementById('view-zh').classList.toggle('hidden', !isZh);
+      document.getElementById('btn-en').classList.toggle('active', !isZh);
+      document.getElementById('btn-zh').classList.toggle('active', isZh);
+      document.documentElement.lang = isZh ? 'zh-CN' : 'en';
+      const url = new URL(window.location);
+      url.searchParams.set('lang', lang);
+      window.history.replaceState({}, '', url);
+    }
+    (function initLang() {
+      const p = new URLSearchParams(window.location.search).get('lang');
+      if (p === 'zh') setLang('zh');
+    })();
   </script>
-
-</head><body><!-- navigation -->
-<header class="navigation">
-  <div class="container">
-    
-    <nav class="navbar navbar-expand-lg navbar-white bg-transparent border-bottom pl-0">
-      <a class="navbar-brand mobile-view" href="http://example.org/"><img class="img-fluid"
-          src="http://example.org/" alt="My New Hugo Site"></a>
-      <button class="navbar-toggler border-0" type="button" data-toggle="collapse" data-target="#navigation">
-        <i class="ti-menu h3"></i>
-      </button>
-
-      <div class="collapse navbar-collapse text-center" id="navigation">
-        <div class="desktop-view">
-          <ul class="navbar-nav mr-auto">
-            
-          </ul>
-        </div>
-
-        <a class="navbar-brand mx-auto desktop-view" href="http://example.org/"><img class="img-fluid"
-            src="http://example.org/" alt="My New Hugo Site"></a>
-
-        <ul class="navbar-nav">
-          
-        </ul>
-
-        
-
-        
-      </div>
-    </nav>
-  </div>
-</header>
-<!-- /navigation -->
-
-
-<section class="section-sm">
-  <div class="container">
-    <div class="row justify-content-center">
-      <div class="col-10 featured-post-slider">
-        
-        
-      </div>
-    </div>
-  </div>
-</section>
-
-
-
-<section>
-  <div class="container">
-    <div class="row">
-      
-    </div>
-  </div>
-</section>
-
-
-
-<section class="section pb-0">
-  <div class="container">
-    <div class="row">
-      <div class="col-lg-8 mb-5 mb-lg-0">
-        <div class="row">
-          
-          
-        </div>
-      </div>
-      
-      <div class="col-lg-4">
-  
-  <div class="widget">
-    
-  </div>
-  
-  <div class="widget">
-    <h4 class="widget-title">Category</h4>
-  </div>
-  
-  <div class="widget">
-    <h4 class="widget-title">Tag</h4>
-  </div>
-  
-  <div class="widget">
-    <h4 class="widget-title">Social</h4>
-    <ul class="list-inline social-links">
-      
-    </ul>
-  </div>
-  
-  <div class="widget">
-    <img src="http://example.org/images/promotion.png" alt="" class="img-fluid">
-  </div>
-</div>
-
-      
-
-      
-      <div class="col-12 mt-5">
-        
-
-
-      </div>
-    </div>
-  </div>
-</section>
-
-
-
-
-<footer>
-  <div class="container">
-    <div class="row justify-content-center">
-      <div class="col-12 text-center mb-5">
-        <a href="http://example.org/"><img src="http://example.org/" alt="My New Hugo Site"></a>
-      </div>
-      
-      <div class="col-lg-3 col-sm-6 mb-5">
-        <h6 class="mb-4">Social Contacts</h6>
-        <ul class="list-unstyled">
-          
-        </ul>
-      </div>
-      <div class="col-lg-3 col-sm-6 mb-5">
-        <h6 class="mb-4">Categories</h6>
-      </div>
-      <div class="col-lg-3 col-sm-6 mb-5">
-        <h6 class="mb-4">Quick Links</h6>
-        <ul class="list-unstyled">
-          
-        </ul>
-      </div>
-      <div class="col-12 border-top py-4 text-center">
-        
-      </div>
-    </div>
-  </div>
-</footer>
-
-<script>
-  var indexURL = "http://example.org/index.json"
-</script>
-
-<!-- JS Plugins -->
-
-<!-- Main Script -->
-
-<script src="http://example.org/js/script.min.js"></script>
-
-
-
 </body>
 </html>
